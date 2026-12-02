@@ -12,15 +12,15 @@ from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_sc
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 
-LABELS = ("Vietnamese", "English", "Russian", "Chinese")
+DEFAULT_LABELS = ("Vietnamese", "English", "Russian", "Chinese")
 
 
-def evaluate(model_path: str, test_path: str, max_length: int, batch_size: int) -> dict:
+def evaluate(model_path: str, test_path: str, labels: tuple[str, ...], max_length: int, batch_size: int) -> dict:
     tokenizer = AutoTokenizer.from_pretrained(model_path)
     model = AutoModelForSequenceClassification.from_pretrained(model_path)
     model.eval()
     dataset = load_dataset("json", data_files=test_path, split="train")
-    label_to_id = {label: index for index, label in enumerate(LABELS)}
+    label_to_id = {label: index for index, label in enumerate(labels)}
     predictions: list[int] = []
     targets: list[int] = []
     for start in range(0, len(dataset), batch_size):
@@ -48,22 +48,24 @@ def main() -> None:
     parser.add_argument("--output", default="models/language_model_comparison.json")
     parser.add_argument("--max-length", type=int, default=128)
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--labels", default=",".join(DEFAULT_LABELS))
     args = parser.parse_args()
 
+    labels = tuple(item.strip() for item in args.labels.split(",") if item.strip())
     results = {
-        "task": "four-language classification",
-        "labels": list(LABELS),
+        "task": "same-task model comparison",
+        "labels": list(labels),
         "test_split": args.test,
         "models": {
             "XLM-R": {
                 "base_model": "FacebookAI/xlm-roberta-base",
                 "checkpoint": args.xlmr,
-                "metrics": evaluate(args.xlmr, args.test, args.max_length, args.batch_size),
+                "metrics": evaluate(args.xlmr, args.test, labels, args.max_length, args.batch_size),
             },
             "PhoBERT": {
                 "base_model": "vinai/phobert-base",
                 "checkpoint": args.phobert,
-                "metrics": evaluate(args.phobert, args.test, args.max_length, args.batch_size),
+                "metrics": evaluate(args.phobert, args.test, labels, args.max_length, args.batch_size),
             },
         },
     }

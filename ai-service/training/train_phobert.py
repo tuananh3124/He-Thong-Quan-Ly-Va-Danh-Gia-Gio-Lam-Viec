@@ -1,4 +1,4 @@
-"""Fine-tune PhoBERT for the same language task used by the XLM-R baseline."""
+"""Fine-tune PhoBERT for the same document task used by the XLM-R baseline."""
 from __future__ import annotations
 
 import sys

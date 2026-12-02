@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--class-weighted", action="store_true", help="Use softened inverse-frequency class weights")
+    parser.add_argument("--skip-eval", action="store_true", help="Skip validation/test evaluation during training")
     args = parser.parse_args()
 
     labels = [item.strip() for item in args.labels.split(",") if item.strip()]
@@ -130,10 +131,10 @@ def main() -> None:
             max_steps=args.max_steps,
             per_device_train_batch_size=args.batch_size,
             per_device_eval_batch_size=args.batch_size,
-            eval_strategy="epoch",
-            save_strategy="epoch",
-            save_total_limit=1,
-            load_best_model_at_end=True,
+            eval_strategy="no" if args.skip_eval else "epoch",
+            save_strategy="no" if args.skip_eval else "epoch",
+            save_total_limit=1 if not args.skip_eval else None,
+            load_best_model_at_end=not args.skip_eval,
             metric_for_best_model="f1_macro",
             report_to="none",
         )
@@ -162,12 +163,13 @@ def main() -> None:
     trainer.train()
     trainer.save_model(args.output)
     tokenizer.save_pretrained(args.output)
-    test_metrics = trainer.evaluate(tokenized["test"], metric_key_prefix="test")
-    Path(args.output).mkdir(parents=True, exist_ok=True)
-    (Path(args.output) / "test_metrics.json").write_text(
-        json.dumps(test_metrics, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(json.dumps(test_metrics, ensure_ascii=False, indent=2))
+    if not args.skip_eval:
+        test_metrics = trainer.evaluate(tokenized["test"], metric_key_prefix="test")
+        Path(args.output).mkdir(parents=True, exist_ok=True)
+        (Path(args.output) / "test_metrics.json").write_text(
+            json.dumps(test_metrics, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print(json.dumps(test_metrics, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from app.services.analyzer import (
-    _document_predict,
+    _document_predict_for_language,
     _language_heuristic,
     _language_predict,
     analyze_pdf,
@@ -163,7 +163,10 @@ async def _extract_html(url: str, body: bytes) -> dict:
     elif not language_prediction:
         language_prediction = _language_heuristic(model_text)
         language_heuristic_used = language_prediction is not None
-    document_prediction = _document_predict(model_text)
+    document_prediction = _document_predict_for_language(
+        model_text,
+        language_prediction[0] if language_prediction else None,
+    )
 
     fields_found = sum(bool(value) for value in (title, authors, doi, publication_year, source_name))
     metadata_confidence = min(0.98, 0.45 + fields_found * 0.10)
@@ -194,6 +197,7 @@ async def _extract_html(url: str, body: bytes) -> dict:
         "document_type": "PUBLICATION",
         "document_label": document_prediction[0] if document_prediction else "JOURNAL_ARTICLE",
         "document_confidence": round(document_prediction[1], 4) if document_prediction else None,
+        "document_model": document_prediction[2] if document_prediction else None,
         "language": language_prediction[0] if language_prediction else None,
         "language_confidence": round(language_prediction[1], 4) if language_prediction else None,
         "activity_type": "RESEARCH",

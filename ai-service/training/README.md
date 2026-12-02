@@ -123,28 +123,30 @@ ngữ tại `data/processed/language_id`. Checkpoint `models/language_xlmr_v1`
 được fine-tune trên 4.000 mẫu train và đạt Accuracy 100% trên tập test 1.000
 bản ghi. Kết quả này vẫn cần tiếp tục kiểm tra trên văn bản thực tế của dự án.
 
-## PhoBERT và so sánh với XLM-R
+## PhoBERT và XLM-R cho tài liệu tiếng Việt
 
-PhoBERT được fine-tune trên đúng bốn nhãn và đúng các tập train/validation/test
-đã dùng cho XLM-R. Vì PhoBERT được pre-train chủ yếu cho tiếng Việt, đây là
-mô hình đối chứng; XLM-R vẫn phù hợp hơn làm mô hình chính cho tiếng Việt,
-tiếng Anh, tiếng Nga và tiếng Trung.
+XLM-R trước tiên nhận diện ngôn ngữ. Khi kết quả là tiếng Việt, hệ thống có thể
+dùng PhoBERT để phân loại loại tài liệu; với các ngôn ngữ khác, hệ thống dùng
+XLM-R. PhoBERT được fine-tune và so sánh với XLM-R trên cùng bộ tài liệu tiếng
+Việt, cùng cách chia train/validation/test.
 
 Sau khi chạy script khởi tạo với `-Train`, kết quả được lưu tại:
 
 ```text
-models/language_phobert_v1
-models/language_model_comparison.json
+models/document_type_phobert_vi_v1
+models/vietnamese_document_model_comparison.json
 ```
 
 File JSON cuối cùng chứa Accuracy, Precision macro, Recall macro và F1 macro
 của hai mô hình trên cùng một tập test, nên có thể dùng trực tiếp trong báo cáo
 để giải thích lựa chọn mô hình.
 
-Kết quả kiểm thử ban đầu trên 1.000 mẫu cân bằng: XLM-R đạt Accuracy/F1 macro
-1,00 và PhoBERT cũng đạt Accuracy/F1 macro 1,00. Đây là kết quả trên tập dữ
-liệu đã cân bằng, vì vậy vẫn cần đánh giá bổ sung bằng tài liệu thực tế trước
-khi kết luận về khả năng triển khai.
+Tập tiếng Việt hiện có 386 mẫu, gồm 5 nhãn: bài báo tạp chí, luận án, báo cáo
+nghiên cứu, phân công giảng dạy và loại khác. Lần chạy kiểm tra nhanh 30 bước
+cho cả hai mô hình đạt Accuracy 53,45% trên cùng 58 mẫu test; kết quả này chưa
+đủ để kết luận mô hình nào tốt hơn vì số bước huấn luyện còn thấp và dữ liệu
+tiếng Việt còn ít. File metrics chi tiết được lưu trong
+`training/vietnamese_document_model_comparison.json`.
 
 ## Chạy mô hình lần đầu trên máy mới
 
@@ -171,6 +173,7 @@ Sau khi huấn luyện xong, bảo đảm `ai-service/.env` có:
 
 ```dotenv
 ANALYZER_DOCUMENT_MODEL_PATH=models/document_type_xlmr_v3
+ANALYZER_VIETNAMESE_DOCUMENT_MODEL_PATH=models/document_type_phobert_vi_v1
 ANALYZER_LANGUAGE_MODEL_PATH=models/language_xlmr_v1
 ```
 
