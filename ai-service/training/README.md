@@ -123,14 +123,37 @@ ngữ tại `data/processed/language_id`. Checkpoint `models/language_xlmr_v1`
 được fine-tune trên 4.000 mẫu train và đạt Accuracy 100% trên tập test 1.000
 bản ghi. Kết quả này vẫn cần tiếp tục kiểm tra trên văn bản thực tế của dự án.
 
+## PhoBERT và so sánh với XLM-R
+
+PhoBERT được fine-tune trên đúng bốn nhãn và đúng các tập train/validation/test
+đã dùng cho XLM-R. Vì PhoBERT được pre-train chủ yếu cho tiếng Việt, đây là
+mô hình đối chứng; XLM-R vẫn phù hợp hơn làm mô hình chính cho tiếng Việt,
+tiếng Anh, tiếng Nga và tiếng Trung.
+
+Sau khi chạy script khởi tạo với `-Train`, kết quả được lưu tại:
+
+```text
+models/language_phobert_v1
+models/language_model_comparison.json
+```
+
+File JSON cuối cùng chứa Accuracy, Precision macro, Recall macro và F1 macro
+của hai mô hình trên cùng một tập test, nên có thể dùng trực tiếp trong báo cáo
+để giải thích lựa chọn mô hình.
+
+Kết quả kiểm thử ban đầu trên 1.000 mẫu cân bằng: XLM-R đạt Accuracy/F1 macro
+1,00 và PhoBERT cũng đạt Accuracy/F1 macro 1,00. Đây là kết quả trên tập dữ
+liệu đã cân bằng, vì vậy vẫn cần đánh giá bổ sung bằng tài liệu thực tế trước
+khi kết luận về khả năng triển khai.
+
 ## Chạy mô hình lần đầu trên máy mới
 
 Repository có kèm bộ dữ liệu nguồn trong `data/model-training-data.zip`.
 Script sẽ tự giải nén vào `data/external`. Trọng số XLM-R
 không đưa vào Git vì hai checkpoint có kích thước nhiều GB. Script bên dưới sẽ
 tự tạo môi trường `.venv-ml` trên ổ đĩa dự án, cài thư viện, tải
-`FacebookAI/xlm-roberta-base` từ Hugging Face vào `.cache/huggingface`, chuẩn bị
-dữ liệu và huấn luyện lại hai mô hình:
+`FacebookAI/xlm-roberta-base` và `vinai/phobert-base` từ Hugging Face vào
+`.cache/huggingface`, chuẩn bị dữ liệu và huấn luyện lại các mô hình:
 
 ```powershell
 cd D:\DOANTOTNGHIEP\ai-service
@@ -161,7 +184,7 @@ python -m uvicorn app.main:app --reload --port 8000
 Muốn chạy nhanh để kiểm tra pipeline trên máy yếu, có thể giới hạn số bước:
 
 ```powershell
-.\setup_ai_models.ps1 -Train -DocumentMaxSteps 50 -LanguageMaxSteps 50
+.\setup_ai_models.ps1 -Train -DocumentMaxSteps 50 -LanguageMaxSteps 50 -PhoBertMaxSteps 50
 ```
 
 Các checkpoint sinh ra trong thư mục `models/` chỉ nằm cục bộ; không commit

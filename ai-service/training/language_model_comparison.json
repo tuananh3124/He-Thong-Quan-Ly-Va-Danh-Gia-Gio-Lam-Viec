@@ -1,0 +1,24 @@
+{
+  "task": "four-language classification",
+  "labels": ["Vietnamese", "English", "Russian", "Chinese"],
+  "test_samples": 1000,
+  "note": "Balanced test split used for an initial comparison; validate again on real project documents before claiming production performance.",
+  "models": {
+    "XLM-R": {
+      "base_model": "FacebookAI/xlm-roberta-base",
+      "checkpoint": "models/language_xlmr_v1",
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0
+    },
+    "PhoBERT": {
+      "base_model": "vinai/phobert-base",
+      "checkpoint": "models/language_phobert_v1",
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0
+    }
+  }
+}

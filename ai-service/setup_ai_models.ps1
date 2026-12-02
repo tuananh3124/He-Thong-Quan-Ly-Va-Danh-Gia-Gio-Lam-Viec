@@ -2,7 +2,8 @@ param(
     [switch]$Train,
     [switch]$SkipInstall,
     [int]$DocumentMaxSteps = 300,
-    [int]$LanguageMaxSteps = 150
+    [int]$LanguageMaxSteps = 150,
+    [int]$PhoBertMaxSteps = 150
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,4 +82,24 @@ Write-Host "Fine-tune mô hình phân loại ngôn ngữ..."
     --batch-size 8 `
     --max-steps $LanguageMaxSteps
 
-Write-Host "Hoàn tất. Đã tạo models/document_type_xlmr_v3 và models/language_xlmr_v1."
+Write-Host "Fine-tune PhoBERT để so sánh với XLM-R..."
+& $python training/train_phobert.py `
+    --train data/processed/language_id/train.jsonl `
+    --validation data/processed/language_id/validation.jsonl `
+    --test data/processed/language_id/test.jsonl `
+    --output models/language_phobert_v1 `
+    --labels Vietnamese,English,Russian,Chinese `
+    --text-field text `
+    --label-field label `
+    --max-length 128 `
+    --batch-size 8 `
+    --max-steps $PhoBertMaxSteps
+
+Write-Host "So sánh hai mô hình trên cùng tập test..."
+& $python training/compare_language_models.py `
+    --xlmr models/language_xlmr_v1 `
+    --phobert models/language_phobert_v1 `
+    --test data/processed/language_id/test.jsonl `
+    --output models/language_model_comparison.json
+
+Write-Host "Hoàn tất. Đã tạo XLM-R, PhoBERT và bảng so sánh."
