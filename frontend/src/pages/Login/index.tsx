@@ -73,6 +73,12 @@ export const Login = () => {
           <Input.Password onPressEnter={() => form.submit()} />
         </Form.Item>
 
+        <Flex justify="end" style={{ marginBottom: 16 }}>
+          <Typography.Link onClick={() => navigate('/forgot-password')}>
+            Quên mật khẩu?
+          </Typography.Link>
+        </Flex>
+
         <Form.Item>
           <Button type="primary" htmlType="submit" loading={loading} block>
             Đăng nhập

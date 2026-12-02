@@ -106,6 +106,19 @@ Có thể tải lại hoặc mở rộng bộ dữ liệu bằng:
 python training/fetch_scholarly_metadata.py --per-language 100
 ```
 
+Để mở rộng riêng dữ liệu tiếng Việt theo từng loại tài liệu, dùng script có
+phân trang OpenAlex:
+
+```powershell
+$env:OPENALEX_API_KEY="key-cua-ban" # tùy chọn nhưng cần khi phân trang lớn
+python training/fetch_vietnamese_document_type_corpus.py --per-label 300
+```
+
+OpenAlex chỉ cung cấp metadata/abstract; hệ thống không tự tải toàn văn có bản
+quyền. Các biến thể sinh cho nhãn ít mẫu chỉ thay đổi bố cục dòng do PDF/DOCX
+trích xuất, không tạo nội dung học thuật mới và không được đưa vào validation
+hoặc test.
+
 Script chỉ tải metadata và abstract từ OpenAlex, không tự tải PDF của nhà xuất
 bản. Toàn văn chỉ được thêm khi là Open Access hoặc do chủ dự án cung cấp.
 
@@ -123,30 +136,28 @@ ngữ tại `data/processed/language_id`. Checkpoint `models/language_xlmr_v1`
 được fine-tune trên 4.000 mẫu train và đạt Accuracy 100% trên tập test 1.000
 bản ghi. Kết quả này vẫn cần tiếp tục kiểm tra trên văn bản thực tế của dự án.
 
-## PhoBERT và XLM-R cho tài liệu tiếng Việt
+## Lựa chọn model theo ngôn ngữ
 
-XLM-R trước tiên nhận diện ngôn ngữ. Khi kết quả là tiếng Việt, hệ thống có thể
-dùng PhoBERT để phân loại loại tài liệu; với các ngôn ngữ khác, hệ thống dùng
-XLM-R. PhoBERT được fine-tune và so sánh với XLM-R trên cùng bộ tài liệu tiếng
-Việt, cùng cách chia train/validation/test.
+XLM-R trước tiên nhận diện ngôn ngữ. Khi kết quả là tiếng Việt, hệ thống dùng
+PhoBERT để phân loại loại tài liệu. Khi kết quả là tiếng Anh, tiếng Nga hoặc
+tiếng Trung, hệ thống dùng XLM-R. Không dùng XLM-R để phân loại loại tài liệu
+tiếng Việt trong luồng chính.
 
-Sau khi chạy script khởi tạo với `-Train`, kết quả được lưu tại:
+Sau khi chạy script khởi tạo với `-Train`, model được tạo tại:
 
 ```text
-models/document_type_phobert_vi_v1
-models/vietnamese_document_model_comparison.json
+models/document_type_phobert_vi_v2
+models/document_type_xlmr_v3
 ```
 
-File JSON cuối cùng chứa Accuracy, Precision macro, Recall macro và F1 macro
-của hai mô hình trên cùng một tập test, nên có thể dùng trực tiếp trong báo cáo
-để giải thích lựa chọn mô hình.
-
-Tập tiếng Việt hiện có 386 mẫu, gồm 5 nhãn: bài báo tạp chí, luận án, báo cáo
-nghiên cứu, phân công giảng dạy và loại khác. Lần chạy kiểm tra nhanh 30 bước
-cho cả hai mô hình đạt Accuracy 53,45% trên cùng 58 mẫu test; kết quả này chưa
-đủ để kết luận mô hình nào tốt hơn vì số bước huấn luyện còn thấp và dữ liệu
-tiếng Việt còn ít. File metrics chi tiết được lưu trong
-`training/vietnamese_document_model_comparison.json`.
+Sau khi bổ sung metadata OpenAlex và các biến thể bố cục chỉ dùng cho tập train,
+tập tiếng Việt dùng cho PhoBERT v2 có 635 mẫu thật thuộc 5 nhãn. Tập train được
+bổ sung 74 biến thể bố cục an toàn cho các nhãn ít mẫu; validation/test vẫn giữ
+nguyên dữ liệu thật. Trên cùng 96 mẫu test, PhoBERT v2 đạt Accuracy 77,08% và
+F1 macro 78,15%, so với PhoBERT v1 đạt Accuracy 47,92% và F1 macro 27,04%.
+Các con số này là kết quả của lần chạy thử 100 bước trên CPU; khi chạy đầy đủ
+nhiều bước hơn cần đánh giá lại, không được coi 77,08% là mức cố định cho mọi
+dữ liệu mới.
 
 ## Chạy mô hình lần đầu trên máy mới
 
@@ -173,7 +184,7 @@ Sau khi huấn luyện xong, bảo đảm `ai-service/.env` có:
 
 ```dotenv
 ANALYZER_DOCUMENT_MODEL_PATH=models/document_type_xlmr_v3
-ANALYZER_VIETNAMESE_DOCUMENT_MODEL_PATH=models/document_type_phobert_vi_v1
+ANALYZER_VIETNAMESE_DOCUMENT_MODEL_PATH=models/document_type_phobert_vi_v2
 ANALYZER_LANGUAGE_MODEL_PATH=models/language_xlmr_v1
 ```
 

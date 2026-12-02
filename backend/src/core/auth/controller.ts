@@ -3,6 +3,7 @@ import { AuthService } from './service';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { Public, Payload, Roles } from '@/common';
 import { LoginUserDto, RefreshTokenDto } from './dto/login';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset';
 import { ILoginResponseType, ROLE } from '@projectname/shared';
 import { IPayloadType } from '@/common/decorators/types';
 import { UpdateProfileDto } from './dto/profile';
@@ -34,6 +35,18 @@ export class AuthController {
   @Public()
   refresh(@Body() { refreshToken }: RefreshTokenDto): Promise<ILoginResponseType> {
     return this.authService.refresh(refreshToken);
+  }
+
+  @Post('forgot-password')
+  @Public()
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Post('reset-password')
+  @Public()
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
   }
 
   @Get()

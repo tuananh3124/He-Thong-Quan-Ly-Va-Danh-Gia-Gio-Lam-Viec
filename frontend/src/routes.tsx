@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom';
-import { Dashboard, Declarations, HelpCenter, Login, ManagerDashboard, ManagerTeachingAssignments, Settings as SettingPage } from '@/pages';
+import { Dashboard, Declarations, ForgotPassword, HelpCenter, Login, ManagerDashboard, ManagerTeachingAssignments, ResetPassword, Settings as SettingPage } from '@/pages';
 import type { IRouteType } from '@/types';
 import { ClipboardCheck, ClipboardList, HelpCircle, LayoutDashboard, Settings } from 'lucide-react';
 import { ROLE } from '@projectname/shared';
@@ -25,6 +25,24 @@ export const routes: IRouteType[] = [
     id: 'login',
     path: '/login',
     element: <Login />,
+    handle: {
+      auth: false,
+      layout: 'BASIC',
+    },
+  },
+  {
+    id: 'forgot-password',
+    path: '/forgot-password',
+    element: <ForgotPassword />,
+    handle: {
+      auth: false,
+      layout: 'BASIC',
+    },
+  },
+  {
+    id: 'reset-password',
+    path: '/reset-password',
+    element: <ResetPassword />,
     handle: {
       auth: false,
       layout: 'BASIC',

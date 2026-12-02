@@ -29,11 +29,13 @@ export class UsersController {
   }
 
   @Patch(':id')
+  @Roles(ROLE.Admin, ROLE.Manager)
   update(
     @Param('id') id: string,
     @Payload('userId') requesterId: IPayloadType['userId'],
+    @Payload('role') requesterRole: IPayloadType['role'],
     @Body() dto: UpdateUserDto,
   ) {
-    return this.usersService.update(id, requesterId, dto);
+    return this.usersService.update(id, requesterId, requesterRole, dto);
   }
 }

@@ -3,7 +3,7 @@ param(
     [switch]$SkipInstall,
     [int]$DocumentMaxSteps = 300,
     [int]$LanguageMaxSteps = 150,
-    [int]$PhoBertMaxSteps = 150
+    [int]$PhoBertMaxSteps = 300
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,8 +52,15 @@ Write-Host "Chuẩn bị dữ liệu phân loại ngôn ngữ..."
 
 Write-Host "Chuẩn bị dữ liệu tài liệu tiếng Việt cho PhoBERT/XLM-R..."
 & $python training/prepare_vietnamese_document_dataset.py `
-    --input data/external/document_types/document_type_corpus_merged.jsonl `
-    --output-dir data/processed/document_type_vi
+    --input data/external/document_types/document_type_corpus_merged_v2.jsonl `
+    --output-dir data/processed/document_type_vi_v2 `
+    --labels JOURNAL_ARTICLE,THESIS,RESEARCH_REPORT,TEACHING_ASSIGNMENT,OTHER
+
+Write-Host "Bổ sung biến thể bố cục cho các nhãn ít mẫu..."
+& $python training/augment_vietnamese_train.py `
+    --input data/processed/document_type_vi_v2/train.jsonl `
+    --output data/processed/document_type_vi_v2/train_balanced.jsonl `
+    --target-per-label 80
 
 if (-not $Train) {
     Write-Host "Đã chuẩn bị dữ liệu. Chạy lại với -Train để fine-tune hai mô hình."
@@ -87,27 +94,12 @@ Write-Host "Fine-tune mô hình phân loại ngôn ngữ..."
     --batch-size 8 `
     --max-steps $LanguageMaxSteps
 
-Write-Host "Fine-tune XLM-R trên tài liệu tiếng Việt..."
-& $python training/train_xlmr.py `
-    --train data/processed/document_type_vi/train.jsonl `
-    --validation data/processed/document_type_vi/validation.jsonl `
-    --test data/processed/document_type_vi/test.jsonl `
-    --output models/document_type_xlmr_vi_v1 `
-    --labels JOURNAL_ARTICLE,THESIS,RESEARCH_REPORT,TEACHING_ASSIGNMENT,OTHER `
-    --text-field text `
-    --label-field label `
-    --max-length 256 `
-    --batch-size 4 `
-    --max-steps $LanguageMaxSteps `
-    --class-weighted `
-    --skip-eval
-
 Write-Host "Fine-tune PhoBERT trên tài liệu tiếng Việt..."
 & $python training/train_phobert.py `
-    --train data/processed/document_type_vi/train.jsonl `
-    --validation data/processed/document_type_vi/validation.jsonl `
-    --test data/processed/document_type_vi/test.jsonl `
-    --output models/document_type_phobert_vi_v1 `
+    --train data/processed/document_type_vi_v2/train_balanced.jsonl `
+    --validation data/processed/document_type_vi_v2/validation.jsonl `
+    --test data/processed/document_type_vi_v2/test.jsonl `
+    --output models/document_type_phobert_vi_v2 `
     --labels JOURNAL_ARTICLE,THESIS,RESEARCH_REPORT,TEACHING_ASSIGNMENT,OTHER `
     --text-field text `
     --label-field label `
@@ -115,14 +107,6 @@ Write-Host "Fine-tune PhoBERT trên tài liệu tiếng Việt..."
     --batch-size 4 `
     --max-steps $PhoBertMaxSteps `
     --class-weighted `
-    --skip-eval
+    --oversample
 
-Write-Host "So sánh hai mô hình trên cùng tập test..."
-& $python training/compare_language_models.py `
-    --xlmr models/document_type_xlmr_vi_v1 `
-    --phobert models/document_type_phobert_vi_v1 `
-    --test data/processed/document_type_vi/test.jsonl `
-    --output models/vietnamese_document_model_comparison.json `
-    --labels JOURNAL_ARTICLE,THESIS,RESEARCH_REPORT,TEACHING_ASSIGNMENT,OTHER
-
-Write-Host "Hoàn tất. Đã tạo XLM-R/PhoBERT tiếng Việt và bảng so sánh."
+Write-Host "Hoàn tất. Tiếng Việt dùng PhoBERT; tiếng Anh/Nga/Trung dùng XLM-R."

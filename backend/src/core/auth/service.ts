@@ -1,16 +1,21 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '@/common';
 import { getEnv } from '@/utils';
 import { ILoginResponseType, ROLE } from '@projectname/shared';
 import { UpdateProfileDto } from './dto/profile';
+import { MailService } from './mail.service';
+
+const passwordHashRounds = 10;
 
 @Injectable()
 export class AuthService {
   constructor(
     private jwtService: JwtService,
     private prisma: PrismaService,
+    private mailService: MailService,
   ) {}
 
   private createTokens(userId: bigint) {
@@ -118,6 +123,74 @@ export class AuthService {
     return { ...this.createTokens(user.id), user: this.toAuthUser(user) };
   }
 
+  async requestPasswordReset(email: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.prisma.users.findFirst({
+      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+      select: { id: true, email: true, name: true },
+    });
+
+    const response = {
+      message: 'Nếu email tồn tại, liên kết đặt lại mật khẩu đã được gửi.',
+    };
+    if (!user) return response;
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const ttlMinutes = Math.max(5, Number(getEnv('PASSWORD_RESET_TTL_MINUTES') || 30));
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+    await this.prisma.password_reset_tokens.deleteMany({
+      where: { userId: user.id, usedAt: null },
+    });
+    await this.prisma.password_reset_tokens.create({
+      data: { userId: user.id, tokenHash, expiresAt },
+    });
+
+    const frontendUrl = (getEnv('FRONTEND_URL') || 'http://localhost:5173').replace(/\/$/, '');
+    const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    const mailConfigured = Boolean(getEnv('RESEND_API_KEY') && getEnv('MAIL_FROM'));
+    try {
+      const delivery = await this.mailService.sendPasswordResetEmail(user.email, user.name, resetUrl);
+      if (delivery.developmentOnly && !mailConfigured && getEnv('NODE_ENV') === 'local') {
+        return { ...response, developmentResetUrl: resetUrl };
+      }
+    } catch {
+      if (!mailConfigured && getEnv('NODE_ENV') === 'local') {
+        return { ...response, developmentResetUrl: resetUrl };
+      }
+      throw new BadRequestException(
+        'Không thể gửi email đặt lại mật khẩu. Hãy kiểm tra địa chỉ người gửi và miền đã xác minh trên Resend.',
+      );
+    }
+    return response;
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const tokenHash = createHash('sha256').update(token.trim()).digest('hex');
+    const resetToken = await this.prisma.password_reset_tokens.findFirst({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, userId: true },
+    });
+    if (!resetToken) {
+      throw new BadRequestException('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn');
+    }
+
+    const password = await bcrypt.hash(newPassword, passwordHashRounds);
+    await this.prisma.$transaction([
+      this.prisma.users.update({ where: { id: resetToken.userId }, data: { password } }),
+      this.prisma.password_reset_tokens.update({
+        where: { id: resetToken.id },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.password_reset_tokens.deleteMany({
+        where: { userId: resetToken.userId, id: { not: resetToken.id } },
+      }),
+    ]);
+
+    return { message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập lại.' };
+  }
+
   async auth(params: { userId: string }) {
     const { userId } = params;
 
@@ -138,15 +211,26 @@ export class AuthService {
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const existing = await this.prisma.users.findUnique({
+      where: { id: BigInt(userId) },
+      select: { role: true },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+
+    const isStaff = existing.role === ROLE.Staff;
     const user = await this.prisma.users.update({
       where: { id: BigInt(userId) },
       data: {
-        name: dto.name?.trim(),
-        academicTitle: dto.academicTitle?.trim() || null,
-        degree: dto.degree?.trim() || null,
-        managementRole: dto.managementRole?.trim() || null,
-        department: dto.department?.trim() || null,
-        room: dto.room?.trim() || null,
+        ...(isStaff
+          ? {}
+          : {
+              name: dto.name?.trim(),
+              academicTitle: dto.academicTitle?.trim() || null,
+              degree: dto.degree?.trim() || null,
+              managementRole: dto.managementRole?.trim() || null,
+              department: dto.department?.trim() || null,
+              room: dto.room?.trim() || null,
+            }),
       },
     });
     return { user: this.toAuthUser(user), permissions: [] };

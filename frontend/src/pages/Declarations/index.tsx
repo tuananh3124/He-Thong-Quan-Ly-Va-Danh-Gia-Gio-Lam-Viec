@@ -39,11 +39,15 @@ import {
   useDeclarations,
   usePublicationSources,
   useReviewDeclaration,
+  useSubmitDeclarationFeedback,
+  useManagerAdjustDeclaration,
   useSubmitDeclaration,
   useUpdateDeclaration,
   type CreateDeclarationRequest,
   type Declaration,
   type ConversionRule,
+  type DeclarationFeedbackRequest,
+  type ManagerAdjustDeclarationRequest,
   type ReviewDeclarationRequest,
 } from '@/services';
 
@@ -100,13 +104,18 @@ export const Declarations = () => {
   const [evidenceUploading, setEvidenceUploading] = useState(false);
   const [evidenceAnalyzing, setEvidenceAnalyzing] = useState(false);
   const [reviewing, setReviewing] = useState<Declaration | null>(null);
+  const [feedbacking, setFeedbacking] = useState<Declaration | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [action, setAction] = useState<{ id: string; type: 'calculate' | 'submit' } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [managerStatus, setManagerStatus] = useState<'ALL' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'>('SUBMITTED');
+  const [managerStatus, setManagerStatus] = useState<
+    'ALL' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'FEEDBACK'
+  >('SUBMITTED');
   const [selectedYearId, setSelectedYearId] = useState<string>();
   const [form] = Form.useForm<CreateDeclarationRequest>();
   const [reviewForm] = Form.useForm<ReviewDeclarationRequest>();
+  const [feedbackForm] = Form.useForm<DeclarationFeedbackRequest>();
+  const [managerAdjustForm] = Form.useForm<ManagerAdjustDeclarationRequest>();
   const declarations = useDeclarations({
     params: {
       ...(isManager ? { status: managerStatus === 'ALL' ? undefined : managerStatus } : {}),
@@ -122,22 +131,31 @@ export const Declarations = () => {
   const watchedSourceId = Form.useWatch('sourceId', form);
   const watchedUrl = Form.useWatch('url', form);
   const selectedSource = (sources.data ?? []).find((item) => item.id === watchedSourceId);
-  const selectedAcademicYear = academicYears.data?.find((year) => year.id === selectedYearId)
-    ?? academicYears.data?.find((year) => year.isActive)
-    ?? academicYears.data?.[0];
+  const selectedAcademicYear =
+    academicYears.data?.find((year) => year.id === selectedYearId) ??
+    academicYears.data?.find((year) => year.isActive) ??
+    academicYears.data?.[0];
   const availableConversionRules = (conversionRules.data ?? []).filter(
     (rule) =>
       rule.activityType === watchedActivityType &&
       (!rule.classificationId || rule.classificationId === selectedSource?.classificationId),
   );
+  const teachingConversionRules = (conversionRules.data ?? []).filter(
+    (rule) => rule.activityType === ACTIVITY_TYPE.TEACHING,
+  );
   const fixedPublicationQuantity =
     watchedActivityType === ACTIVITY_TYPE.RESEARCH &&
     (Boolean(watchedUrl?.trim()) || evidenceFileList.length > 0);
-  const visibleActivityOptions = user?.staffCategory === STAFF_CATEGORY.Researcher
-    ? activityOptions.filter((item) => item.value === ACTIVITY_TYPE.RESEARCH)
-    : [STAFF_CATEGORY.Lecturer, STAFF_CATEGORY.LecturerResearcher].includes(user?.staffCategory as any)
-      ? activityOptions.filter((item) => [ACTIVITY_TYPE.RESEARCH, ACTIVITY_TYPE.TEACHING].includes(item.value as any))
-      : activityOptions;
+  const visibleActivityOptions =
+    user?.staffCategory === STAFF_CATEGORY.Researcher
+      ? activityOptions.filter((item) => item.value === ACTIVITY_TYPE.RESEARCH)
+      : [STAFF_CATEGORY.Lecturer, STAFF_CATEGORY.LecturerResearcher].includes(
+            user?.staffCategory as any,
+          )
+        ? activityOptions.filter((item) =>
+            [ACTIVITY_TYPE.RESEARCH, ACTIVITY_TYPE.TEACHING].includes(item.value as any),
+          )
+        : activityOptions;
 
   const closeEditor = () => {
     setOpen(false);
@@ -195,13 +213,35 @@ export const Declarations = () => {
       },
     },
   });
+  const submitFeedback = useSubmitDeclarationFeedback(feedbacking?.id ?? '', {
+    showLoading: false,
+    success: {
+      message: 'Đã gửi phản hồi cho quản lý',
+      action: () => {
+        setFeedbacking(null);
+        feedbackForm.resetFields();
+        declarations.fetchData();
+      },
+    },
+  });
+  const managerAdjust = useManagerAdjustDeclaration(reviewing?.id ?? '', {
+    showLoading: false,
+    success: {
+      message: 'Đã cập nhật và xử lý phản hồi',
+      action: () => {
+        setReviewing(null);
+        managerAdjustForm.resetFields();
+        declarations.fetchData();
+      },
+    },
+  });
 
   const loadData = () => {
     declarations.fetchData();
     academicYears.fetchData();
+    conversionRules.fetchData();
     if (!isManager) {
       sources.fetchData();
-      conversionRules.fetchData();
     }
   };
 
@@ -249,14 +289,18 @@ export const Declarations = () => {
   useEffect(() => {
     if (!deletingId) return;
 
-    deleteDeclaration.fetchData().then(() => {
-      toast.success('Đã xóa bản kê khai');
-    }).catch(() => {
-      toast.error('Không thể xóa bản kê khai');
-    }).finally(() => {
-      setDeletingId(null);
-      declarations.fetchData();
-    });
+    deleteDeclaration
+      .fetchData()
+      .then(() => {
+        toast.success('Đã xóa bản kê khai');
+      })
+      .catch(() => {
+        toast.error('Không thể xóa bản kê khai');
+      })
+      .finally(() => {
+        setDeletingId(null);
+        declarations.fetchData();
+      });
   }, [deletingId]);
 
   const persistDeclaration = (values: CreateDeclarationRequest) => {
@@ -314,7 +358,9 @@ export const Declarations = () => {
 
   const handleEdit = (record: Declaration) => {
     setEditingId(record.id);
-    setEditingEvidenceName(record.hasEvidence ? record.evidenceOriginalName ?? 'Minh chứng PDF' : null);
+    setEditingEvidenceName(
+      record.hasEvidence ? (record.evidenceOriginalName ?? 'Minh chứng PDF') : null,
+    );
     setEvidenceFileList([]);
     form.setFieldsValue({
       activityType: record.activityType,
@@ -362,7 +408,11 @@ export const Declarations = () => {
       const normalizedSource = String(metadata.source_name).toLowerCase();
       const source = (sources.data ?? []).find((item) => {
         const candidate = item.name.toLowerCase();
-        return candidate === normalizedSource || candidate.includes(normalizedSource) || normalizedSource.includes(candidate);
+        return (
+          candidate === normalizedSource ||
+          candidate.includes(normalizedSource) ||
+          normalizedSource.includes(candidate)
+        );
       });
       if (source) {
         fields.sourceId = source.id;
@@ -406,9 +456,13 @@ export const Declarations = () => {
       const modelSummary = [
         metadata.language ? `Ngôn ngữ: ${metadata.language}` : '',
         metadata.document_label ? `Loại tài liệu: ${metadata.document_label}` : '',
-      ].filter(Boolean).join(' · ');
+      ]
+        .filter(Boolean)
+        .join(' · ');
       if (filledCount) {
-        toast.success(`Đã tự điền ${filledCount} trường từ PDF${modelSummary ? ` (${modelSummary})` : ''}`);
+        toast.success(
+          `Đã tự điền ${filledCount} trường từ PDF${modelSummary ? ` (${modelSummary})` : ''}`,
+        );
       } else {
         toast.warning('Đã đọc PDF nhưng chưa tìm thấy thông tin có thể tự điền');
       }
@@ -416,7 +470,9 @@ export const Declarations = () => {
       const detail = axios.isAxiosError(error)
         ? error.response?.data?.message || error.response?.data?.detail
         : undefined;
-      toast.error(detail ? `Không thể phân tích PDF: ${detail}` : 'Không thể phân tích PDF minh chứng');
+      toast.error(
+        detail ? `Không thể phân tích PDF: ${detail}` : 'Không thể phân tích PDF minh chứng',
+      );
     } finally {
       setEvidenceAnalyzing(false);
     }
@@ -445,7 +501,8 @@ export const Declarations = () => {
       ['Tên hoạt động', 'Loại hoạt động', 'Trạng thái', 'Giờ quy đổi', 'Năm học', 'DOI', 'URL'],
       (declarations.data ?? []).map((record) => [
         record.name,
-        activityOptions.find((item) => item.value === record.activityType)?.label ?? record.activityType,
+        activityOptions.find((item) => item.value === record.activityType)?.label ??
+          record.activityType,
         statusLabel[record.status] ?? record.status,
         record.calculatedHours ?? '',
         record.academicYear?.name ?? '',
@@ -467,7 +524,11 @@ export const Declarations = () => {
     setOpen(true);
   };
 
-  const saving = createDeclaration.loading || updateDeclaration.loading || evidenceUploading || evidenceAnalyzing;
+  const saving =
+    createDeclaration.loading ||
+    updateDeclaration.loading ||
+    evidenceUploading ||
+    evidenceAnalyzing;
 
   const handlePublicationUrlBlur = async () => {
     const url = form.getFieldValue('url')?.trim();
@@ -523,19 +584,25 @@ export const Declarations = () => {
       const modelSummary = [
         metadata.language ? `Ngôn ngữ: ${metadata.language}` : '',
         metadata.document_label ? `Loại tài liệu: ${metadata.document_label}` : '',
-      ].filter(Boolean).join(' · ');
+      ]
+        .filter(Boolean)
+        .join(' · ');
       if (metadata.quartile_status && metadata.quartile_status !== 'verified') {
         toast.warning(
           `Đã lấy metadata${metadata.issn ? ` (ISSN ${metadata.issn})` : ''}, nhưng chưa xác minh được Quartile từ cơ sở dữ liệu xếp hạng.`,
         );
       } else {
-        toast.success(`Đã tự động lấy thông tin từ liên kết bài báo.${quartile}${item}${modelSummary ? ` ${modelSummary}.` : ''}`);
+        toast.success(
+          `Đã tự động lấy thông tin từ liên kết bài báo.${quartile}${item}${modelSummary ? ` ${modelSummary}.` : ''}`,
+        );
       }
     } catch (error) {
       const detail = axios.isAxiosError(error)
         ? error.response?.data?.message || error.response?.data?.detail
         : undefined;
-      toast.error(detail ? `Không thể lấy metadata: ${detail}` : 'Không thể lấy metadata từ liên kết này');
+      toast.error(
+        detail ? `Không thể lấy metadata: ${detail}` : 'Không thể lấy metadata từ liên kết này',
+      );
     }
   };
 
@@ -549,10 +616,36 @@ export const Declarations = () => {
     });
   };
 
+  const handleFeedback = (values: DeclarationFeedbackRequest) => {
+    submitFeedback.fetchData({ data: { message: values.message.trim() } });
+  };
+
+  const openManagerAdjustment = (record: Declaration) => {
+    setReviewing(record);
+    setRejecting(false);
+    managerAdjustForm.setFieldsValue({
+      name: record.name,
+      quantity: record.quantity ?? 1,
+      conversionRuleCode: record.conversionRuleCode ?? undefined,
+      response: record.managerResponse ?? '',
+    });
+  };
+
+  const handleManagerAdjustment = (values: ManagerAdjustDeclarationRequest) => {
+    managerAdjust.fetchData({
+      data: {
+        ...values,
+        name: values.name?.trim(),
+        response: values.response.trim(),
+      },
+    });
+  };
+
   const closeReview = () => {
     setReviewing(null);
     setRejecting(false);
     reviewForm.resetFields();
+    managerAdjustForm.resetFields();
   };
 
   return (
@@ -569,7 +662,10 @@ export const Declarations = () => {
             loading={academicYears.loading}
             placeholder="Chọn năm học"
             style={{ width: 170 }}
-            options={(academicYears.data ?? []).map((year) => ({ label: year.name, value: year.id }))}
+            options={(academicYears.data ?? []).map((year) => ({
+              label: year.name,
+              value: year.id,
+            }))}
             onChange={(value) => {
               setReviewing(null);
               setSelectedYearId(value);
@@ -582,6 +678,7 @@ export const Declarations = () => {
               onChange={setManagerStatus}
               options={[
                 { value: 'SUBMITTED', label: 'Chờ kiểm tra' },
+                { value: 'FEEDBACK', label: 'Có phản hồi' },
                 { value: 'ALL', label: 'Tất cả hồ sơ' },
                 { value: 'APPROVED', label: 'Đã duyệt' },
                 { value: 'REJECTED', label: 'Từ chối' },
@@ -645,23 +742,33 @@ export const Declarations = () => {
           {
             title: 'Phân tích minh chứng',
             key: 'ai',
-            render: (_: unknown, record: Declaration) => record.aiConfidence == null
-              ? <Tag>Chưa phân tích</Tag>
-              : <Tag color={record.aiRawResult?.needs_review ? 'orange' : 'green'}>
-                  {record.aiRawResult?.needs_review ? 'Cần kiểm tra' : 'Đã phân tích'} ({Math.round(record.aiConfidence * 100)}%)
-                </Tag>,
+            render: (_: unknown, record: Declaration) =>
+              record.aiConfidence == null ? (
+                <Tag>Chưa phân tích</Tag>
+              ) : (
+                <Tag color={record.aiRawResult?.needs_review ? 'orange' : 'green'}>
+                  {record.aiRawResult?.needs_review ? 'Cần kiểm tra' : 'Đã phân tích'} (
+                  {Math.round(record.aiConfidence * 100)}%)
+                </Tag>
+              ),
           },
           {
             title: 'Thao tác',
             key: 'actions',
-            render: (_: unknown, record: Declaration) => (
+            render: (_: unknown, record: Declaration) =>
               isManager ? (
-                record.status === 'SUBMITTED' ? (
+                record.feedbackStatus === 'OPEN' ? (
+                  <Button size="small" type="primary" onClick={() => openManagerAdjustment(record)}>
+                    Xử lý phản hồi
+                  </Button>
+                ) : record.status === 'SUBMITTED' ? (
                   <Button size="small" type="primary" onClick={() => setReviewing(record)}>
                     Xem xét
                   </Button>
                 ) : (
-                  <Tag color={statusColor[record.status]}>{statusLabel[record.status] ?? 'Đã xử lý'}</Tag>
+                  <Tag color={statusColor[record.status]}>
+                    {statusLabel[record.status] ?? 'Đã xử lý'}
+                  </Tag>
                 )
               ) : (
                 <Space>
@@ -669,6 +776,18 @@ export const Declarations = () => {
                     <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
                       Sửa
                     </Button>
+                  ) : null}
+                  {record.activityType === ACTIVITY_TYPE.TEACHING &&
+                  record.status === 'APPROVED' ? (
+                    record.feedbackStatus === 'OPEN' ? (
+                      <Tag color="orange">Đã gửi phản hồi</Tag>
+                    ) : record.feedbackStatus === 'RESOLVED' ? (
+                      <Tag color="green">Đã xử lý phản hồi</Tag>
+                    ) : (
+                      <Button size="small" onClick={() => setFeedbacking(record)}>
+                        Phản hồi
+                      </Button>
+                    )
                   ) : null}
                   {record.status === 'DRAFT' || record.status === 'REJECTED' ? (
                     <Popconfirm
@@ -706,8 +825,7 @@ export const Declarations = () => {
                     </Button>
                   ) : null}
                 </Space>
-              )
-            ),
+              ),
           },
         ]}
       />
@@ -725,12 +843,16 @@ export const Declarations = () => {
           <Form form={form} layout="vertical" onFinish={handleSave}>
             <Form.Item name="activityType" label="Loại hoạt động" rules={[{ required: true }]}>
               <Select
-                  options={visibleActivityOptions}
+                options={visibleActivityOptions}
                 placeholder="Chọn loại hoạt động"
                 onChange={(value) => {
                   form.setFieldsValue({ conversionRuleCode: undefined, quantity: 1 });
                   if (value !== ACTIVITY_TYPE.RESEARCH) {
-                    form.setFieldsValue({ publicationYear: undefined, doi: undefined, authors: [] });
+                    form.setFieldsValue({
+                      publicationYear: undefined,
+                      doi: undefined,
+                      authors: [],
+                    });
                   }
                 }}
               />
@@ -783,7 +905,10 @@ export const Declarations = () => {
               />
             </Form.Item>
             <Form.Item name="url" label="URL minh chứng">
-              <Input placeholder="https://... (rời ô để tự lấy metadata)" onBlur={handlePublicationUrlBlur} />
+              <Input
+                placeholder="https://... (rời ô để tự lấy metadata)"
+                onBlur={handlePublicationUrlBlur}
+              />
             </Form.Item>
             {editingEvidenceName ? (
               <Form.Item label="Tệp minh chứng hiện tại">
@@ -794,7 +919,10 @@ export const Declarations = () => {
                       size="small"
                       icon={<DownloadOutlined />}
                       onClick={() =>
-                        downloadEvidence({ id: editingId, evidenceOriginalName: editingEvidenceName } as Declaration)
+                        downloadEvidence({
+                          id: editingId,
+                          evidenceOriginalName: editingEvidenceName,
+                        } as Declaration)
                       }
                     >
                       Tải PDF
@@ -803,34 +931,44 @@ export const Declarations = () => {
                 </Space>
               </Form.Item>
             ) : null}
-            <Form.Item noStyle shouldUpdate={(previous, current) => previous.activityType !== current.activityType}>
-              {({ getFieldValue }) => getFieldValue('activityType') === ACTIVITY_TYPE.TEACHING ? (
-                <Alert
-                  type="info"
-                  showIcon
-                  message="Phân công giảng dạy do quản lý nhập từ file tổng hợp"
-                  description="Bạn không cần tải file phân công riêng. Kết quả sẽ xuất hiện trong danh sách sau khi quản lý xử lý file."
-                  style={{ marginBottom: 16 }}
-                />
-              ) : (
-                <Form.Item label="Tệp minh chứng PDF">
-                  <Upload
-                    accept=".pdf,application/pdf"
-                    maxCount={1}
-                    fileList={evidenceFileList}
-                    beforeUpload={() => false}
-                    onChange={handleEvidenceChange}
-                    onRemove={() => {
-                      setEvidenceFileList([]);
-                      return true;
-                    }}
-                  >
-                    <Button icon={<UploadOutlined />} loading={evidenceAnalyzing}>Chọn PDF</Button>
-                  </Upload>
-                </Form.Item>
-              )}
+            <Form.Item
+              noStyle
+              shouldUpdate={(previous, current) => previous.activityType !== current.activityType}
+            >
+              {({ getFieldValue }) =>
+                getFieldValue('activityType') === ACTIVITY_TYPE.TEACHING ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Phân công giảng dạy do quản lý nhập từ file tổng hợp"
+                    description="Bạn không cần tải file phân công riêng. Kết quả sẽ xuất hiện trong danh sách sau khi quản lý xử lý file."
+                    style={{ marginBottom: 16 }}
+                  />
+                ) : (
+                  <Form.Item label="Tệp minh chứng PDF">
+                    <Upload
+                      accept=".pdf,application/pdf"
+                      maxCount={1}
+                      fileList={evidenceFileList}
+                      beforeUpload={() => false}
+                      onChange={handleEvidenceChange}
+                      onRemove={() => {
+                        setEvidenceFileList([]);
+                        return true;
+                      }}
+                    >
+                      <Button icon={<UploadOutlined />} loading={evidenceAnalyzing}>
+                        Chọn PDF
+                      </Button>
+                    </Upload>
+                  </Form.Item>
+                )
+              }
             </Form.Item>
-            <Form.Item noStyle shouldUpdate={(previous, current) => previous.activityType !== current.activityType}>
+            <Form.Item
+              noStyle
+              shouldUpdate={(previous, current) => previous.activityType !== current.activityType}
+            >
               {({ getFieldValue }) =>
                 getFieldValue('activityType') === ACTIVITY_TYPE.RESEARCH ? (
                   <>
@@ -844,13 +982,18 @@ export const Declarations = () => {
                       name="authors"
                       rules={[
                         {
-                          validator: async (_, authors: CreateDeclarationRequest['authors'] = []) => {
+                          validator: async (
+                            _,
+                            authors: CreateDeclarationRequest['authors'] = [],
+                          ) => {
                             const specified = authors.filter(
                               (author) => author?.allocationPercentage != null,
                             );
                             if (!specified.length) return;
                             if (specified.length !== authors.length) {
-                              throw new Error('Nhập tỷ lệ cho tất cả tác giả hoặc để trống toàn bộ');
+                              throw new Error(
+                                'Nhập tỷ lệ cho tất cả tác giả hoặc để trống toàn bộ',
+                              );
                             }
                             const total = specified.reduce(
                               (sum, author) => sum + (author.allocationPercentage ?? 0),
@@ -867,7 +1010,12 @@ export const Declarations = () => {
                         <div>
                           <Typography.Text strong>Tác giả và tỷ lệ đóng góp</Typography.Text>
                           {fields.map(({ key, name, ...restField }) => (
-                            <Space key={key} align="baseline" wrap style={{ display: 'flex', marginTop: 8 }}>
+                            <Space
+                              key={key}
+                              align="baseline"
+                              wrap
+                              style={{ display: 'flex', marginTop: 8 }}
+                            >
                               <Form.Item
                                 {...restField}
                                 name={[name, 'authorName']}
@@ -933,41 +1081,114 @@ export const Declarations = () => {
         </Modal>
       ) : null}
 
+      {!isManager ? (
+        <Modal
+          title="Phản hồi bản phân công"
+          open={!!feedbacking}
+          width={620}
+          okText="Gửi phản hồi"
+          cancelText="Hủy"
+          confirmLoading={submitFeedback.loading}
+          onCancel={() => {
+            setFeedbacking(null);
+            feedbackForm.resetFields();
+          }}
+          onOk={() => feedbackForm.submit()}
+        >
+          {feedbacking ? (
+            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+              <Descriptions column={1} bordered size="small">
+                <Descriptions.Item label="Hoạt động">{feedbacking.name}</Descriptions.Item>
+                <Descriptions.Item label="Giờ hiện tại">
+                  {formatHours(feedbacking.calculatedHours)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Trạng thái">
+                  <Tag color="green">Đã duyệt</Tag>
+                </Descriptions.Item>
+              </Descriptions>
+              {feedbacking.managerResponse ? (
+                <Alert
+                  type="success"
+                  message="Phản hồi gần nhất của quản lý"
+                  description={feedbacking.managerResponse}
+                />
+              ) : null}
+              <Form form={feedbackForm} layout="vertical" onFinish={handleFeedback}>
+                <Form.Item
+                  name="message"
+                  label="Nội dung phản hồi"
+                  rules={[
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: 'Vui lòng nhập nội dung phản hồi',
+                    },
+                    { min: 3, message: 'Nội dung phản hồi cần ít nhất 3 ký tự' },
+                  ]}
+                >
+                  <Input.TextArea
+                    rows={5}
+                    maxLength={2000}
+                    showCount
+                    placeholder="Mô tả nội dung chưa chính xác và đề xuất điều chỉnh"
+                  />
+                </Form.Item>
+              </Form>
+            </Space>
+          ) : null}
+        </Modal>
+      ) : null}
+
       <Modal
-        title="Xem xét kê khai"
+        title={
+          reviewing?.feedbackStatus === 'OPEN' ? 'Xử lý phản hồi phân công' : 'Xem xét kê khai'
+        }
         open={isManager && !!reviewing}
         width={720}
         onCancel={closeReview}
         footer={
-          <Space>
-            <Button onClick={closeReview}>Đóng</Button>
-            {rejecting ? (
-              <>
-                <Button onClick={() => setRejecting(false)}>Quay lại</Button>
-                <Button
-                  danger
-                  type="primary"
-                  loading={reviewDeclaration.loading}
-                  onClick={() => reviewForm.submit()}
-                >
-                  Từ chối kê khai
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button danger onClick={() => setRejecting(true)}>
-                  Từ chối
-                </Button>
-                <Button
-                  type="primary"
-                  loading={reviewDeclaration.loading}
-                  onClick={handleApprove}
-                >
-                  Phê duyệt
-                </Button>
-              </>
-            )}
-          </Space>
+          reviewing?.feedbackStatus === 'OPEN' ? (
+            <Space>
+              <Button onClick={closeReview}>Đóng</Button>
+              <Button
+                type="primary"
+                loading={managerAdjust.loading}
+                onClick={() => managerAdjustForm.submit()}
+              >
+                Lưu thay đổi và phản hồi
+              </Button>
+            </Space>
+          ) : (
+            <Space>
+              <Button onClick={closeReview}>Đóng</Button>
+              {rejecting ? (
+                <>
+                  <Button onClick={() => setRejecting(false)}>Quay lại</Button>
+                  <Button
+                    danger
+                    type="primary"
+                    loading={reviewDeclaration.loading}
+                    onClick={() => reviewForm.submit()}
+                  >
+                    Từ chối kê khai
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button danger onClick={() => setRejecting(true)}>
+                    Từ chối
+                  </Button>
+                  <Button
+                    type="primary"
+                    loading={reviewDeclaration.loading}
+                    onClick={handleApprove}
+                  >
+                    Phê duyệt
+                  </Button>
+                </>
+              )}
+            </Space>
+          )
         }
       >
         {reviewing ? (
@@ -1016,6 +1237,63 @@ export const Declarations = () => {
                 </Space>
               </Descriptions.Item>
             </Descriptions>
+            {reviewing.staffFeedback ? (
+              <Alert
+                type="warning"
+                showIcon
+                message="Phản hồi của giảng viên"
+                description={reviewing.staffFeedback}
+              />
+            ) : null}
+            {reviewing.managerResponse ? (
+              <Alert
+                type="success"
+                showIcon
+                message="Phản hồi của quản lý"
+                description={reviewing.managerResponse}
+              />
+            ) : null}
+            {reviewing.feedbackStatus === 'OPEN' ? (
+              <Form form={managerAdjustForm} layout="vertical" onFinish={handleManagerAdjustment}>
+                <Form.Item name="name" label="Tên hoạt động">
+                  <Input maxLength={500} />
+                </Form.Item>
+                <Form.Item
+                  name="quantity"
+                  label="Số lượng"
+                  rules={[{ required: true, message: 'Vui lòng nhập số lượng' }]}
+                >
+                  <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+                </Form.Item>
+                <Form.Item name="conversionRuleCode" label="Quy tắc quy đổi">
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    loading={conversionRules.loading}
+                    placeholder="Chọn quy tắc giảng dạy"
+                    options={teachingConversionRules.map((rule: ConversionRule) => ({
+                      value: rule.code ?? rule.id,
+                      label: `${rule.label ?? rule.code ?? 'Quy tắc'} · ${rule.minHours != null || rule.maxHours != null ? `${rule.minHours ?? rule.hours}–${rule.maxHours ?? rule.hours}` : rule.hours} giờ${rule.unit ? `/${rule.unit}` : ''}`,
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="response"
+                  label="Nội dung trả lời giảng viên"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Vui lòng nhập nội dung trả lời' },
+                    { min: 3, message: 'Nội dung trả lời cần ít nhất 3 ký tự' },
+                  ]}
+                >
+                  <Input.TextArea
+                    rows={4}
+                    maxLength={2000}
+                    showCount
+                    placeholder="Giải thích thay đổi hoặc lý do giữ nguyên kết quả"
+                  />
+                </Form.Item>
+              </Form>
+            ) : null}
             {reviewing.authors?.length ? (
               <div>
                 <Typography.Text strong>Tác giả và phân bổ</Typography.Text>

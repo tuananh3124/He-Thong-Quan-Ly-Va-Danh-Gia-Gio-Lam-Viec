@@ -95,13 +95,34 @@ export class UsersService {
     }
   }
 
-  async update(idValue: string, requesterId: string, dto: UpdateUserDto) {
+  async update(idValue: string, requesterId: string, requesterRole: ROLE_TYPE, dto: UpdateUserDto) {
     const id = this.parseId(idValue, 'id');
     const existing = await this.prisma.users.findUnique({
       where: { id },
       include: { tenant: true },
     });
     if (!existing) throw new NotFoundException('User not found');
+
+    if (requesterRole === ROLE.Manager) {
+      const requester = await this.prisma.users.findUnique({
+        where: { id: BigInt(requesterId) },
+        select: { tenantId: true },
+      });
+      if (!requester?.tenantId || requester.tenantId !== existing.tenantId) {
+        throw new ForbiddenException('Quản lý chỉ được cập nhật người dùng cùng đơn vị');
+      }
+      if (existing.role !== ROLE.Staff) {
+        throw new ForbiddenException('Quản lý chỉ được cập nhật hồ sơ giảng viên/nghiên cứu viên');
+      }
+      if (
+        (dto.role !== undefined && dto.role !== existing.role) ||
+        (dto.staffCategory !== undefined && dto.staffCategory !== existing.staffCategory) ||
+        (dto.tenantId !== undefined && dto.tenantId !== existing.tenantId?.toString()) ||
+        (dto.email !== undefined && dto.email.trim().toLowerCase() !== existing.email.toLowerCase())
+      ) {
+        throw new ForbiddenException('Quản lý không được thay đổi vai trò, nhóm cán bộ, đơn vị hoặc email');
+      }
+    }
 
     const role = dto.role ?? (existing.role as ROLE_TYPE);
     if (existing.id.toString() === requesterId && role !== ROLE.Admin) {

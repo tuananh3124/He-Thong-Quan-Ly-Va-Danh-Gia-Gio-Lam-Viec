@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Descriptions, Empty, Flex, Modal, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { Button, Card, Col, Descriptions, Empty, Flex, Form, Input, Modal, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
+import { DownloadOutlined, EditOutlined } from '@ant-design/icons';
 import { BarChart3 } from 'lucide-react';
 import { Page } from '@/components/ui';
-import { useAcademicYears, useManagerSummary } from '@/services';
+import { useAcademicYears, useManagerSummary, useUpdateUser } from '@/services';
 import type { ManagerSummary } from '@/services';
 import { downloadCsv } from '@/utils';
 import { STAFF_CATEGORY } from '@projectname/shared';
@@ -35,6 +35,19 @@ export const ManagerDashboard = () => {
     params: selectedYearId ? { academicYearId: selectedYearId } : undefined,
   });
   const [selectedStaff, setSelectedStaff] = useState<ManagerSummary['staff'][number] | null>(null);
+  const [editingStaff, setEditingStaff] = useState<ManagerSummary['staff'][number] | null>(null);
+  const [staffForm] = Form.useForm();
+  const updateStaff = useUpdateUser(editingStaff?.id ?? '', {
+    success: {
+      message: 'Đã cập nhật thông tin nhân viên',
+      action: () => {
+        setEditingStaff(null);
+        setSelectedStaff(null);
+        staffForm.resetFields();
+        summary.fetchData();
+      },
+    },
+  });
 
   useEffect(() => {
     academicYears.fetchData();
@@ -275,6 +288,24 @@ export const ManagerDashboard = () => {
       >
         {selectedStaff ? (
           <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <Flex justify="end">
+              <Button
+                icon={<EditOutlined />}
+                onClick={() => {
+                  staffForm.setFieldsValue({
+                    name: selectedStaff.name,
+                    academicTitle: selectedStaff.academicTitle ?? undefined,
+                    degree: selectedStaff.degree ?? undefined,
+                    managementRole: selectedStaff.managementRole ?? undefined,
+                    department: selectedStaff.department ?? undefined,
+                    room: selectedStaff.room ?? undefined,
+                  });
+                  setEditingStaff(selectedStaff);
+                }}
+              >
+                Sửa thông tin
+              </Button>
+            </Flex>
             <Descriptions bordered column={{ xs: 1, sm: 2 }}>
               <Descriptions.Item label="Nhóm">{staffCategoryLabel(selectedStaff.staffCategory)}</Descriptions.Item>
               <Descriptions.Item label="Email">{selectedStaff.email}</Descriptions.Item>
@@ -391,6 +422,44 @@ export const ManagerDashboard = () => {
             ) : <Empty description="Nhân viên chưa có bản kê khai" />}
           </Space>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(editingStaff)}
+        title={editingStaff ? `Sửa thông tin ${editingStaff.name}` : 'Sửa thông tin nhân viên'}
+        okText="Lưu thay đổi"
+        cancelText="Hủy"
+        confirmLoading={updateStaff.loading}
+        onCancel={() => {
+          setEditingStaff(null);
+          staffForm.resetFields();
+        }}
+        onOk={() => staffForm.submit()}
+      >
+        <Form
+          form={staffForm}
+          layout="vertical"
+          onFinish={(values) => updateStaff.fetchData({ data: values })}
+        >
+          <Form.Item name="name" label="Họ và tên" rules={[{ required: true, message: 'Nhập họ và tên' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="academicTitle" label="Chức danh">
+            <Input />
+          </Form.Item>
+          <Form.Item name="degree" label="Trình độ">
+            <Input />
+          </Form.Item>
+          <Form.Item name="managementRole" label="Chức vụ quản lý">
+            <Input />
+          </Form.Item>
+          <Form.Item name="department" label="Khoa">
+            <Input />
+          </Form.Item>
+          <Form.Item name="room" label="Phòng/Bộ môn">
+            <Input />
+          </Form.Item>
+        </Form>
       </Modal>
 
     </Page>

@@ -37,6 +37,11 @@ export type Declaration = {
   evidenceSize?: number | null;
   submittedAt?: string | null;
   rejectionReason?: string | null;
+  feedbackStatus?: 'NONE' | 'OPEN' | 'RESOLVED' | string | null;
+  staffFeedback?: string | null;
+  staffFeedbackAt?: string | null;
+  managerResponse?: string | null;
+  managerResponseAt?: string | null;
   aiConfidence?: number | null;
   aiProcessedAt?: string | null;
   aiRawResult?: {
@@ -76,6 +81,17 @@ export type DeclarationAuthorRequest = {
 export type ReviewDeclarationRequest = {
   decision: 'APPROVED' | 'REJECTED';
   reason?: string;
+};
+
+export type DeclarationFeedbackRequest = {
+  message: string;
+};
+
+export type ManagerAdjustDeclarationRequest = {
+  name?: string;
+  quantity?: number;
+  conversionRuleCode?: string;
+  response: string;
 };
 
 export type CreateDeclarationRequest = {
@@ -153,6 +169,9 @@ export type ManagerSummary = {
     name: string;
     email: string;
     staffCategory?: string | null;
+    academicTitle?: string | null;
+    degree?: string | null;
+    managementRole?: string | null;
     targetHours: number;
     declarationCount: number;
     calculatedHours: number;
@@ -192,7 +211,10 @@ export type PublicationClassification = {
 };
 
 export const useDeclarations = <
-  T extends IHttpGenerics = { request: { status?: string; academicYearId?: string }; response: Declaration[] },
+  T extends IHttpGenerics = {
+    request: { status?: string; academicYearId?: string };
+    response: Declaration[];
+  },
 >(
   params?: IHttpType<T>,
 ) =>
@@ -320,7 +342,10 @@ export const usePublicationSources = <
   });
 
 export const useConversionRules = <
-  T extends IHttpGenerics = { request: { activityType?: string; academicYearId?: string }; response: ConversionRule[] },
+  T extends IHttpGenerics = {
+    request: { activityType?: string; academicYearId?: string };
+    response: ConversionRule[];
+  },
 >(
   params?: IHttpType<T>,
 ) =>
@@ -332,7 +357,9 @@ export const useConversionRules = <
 
 export const useManagerSummary = <
   T extends IHttpGenerics = { request: { academicYearId?: string }; response: ManagerSummary },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/declarations/manager-summary',
     method: 'get',
@@ -352,6 +379,30 @@ export type DuplicateCheckResponse = {
   }>;
 };
 
+export const useSubmitDeclarationFeedback = <
+  T extends IHttpGenerics = { request: DeclarationFeedbackRequest; response: Declaration },
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
+  useHttp<T>({
+    url: `/declarations/${id}/feedback`,
+    method: 'post',
+    ...params,
+  });
+
+export const useManagerAdjustDeclaration = <
+  T extends IHttpGenerics = { request: ManagerAdjustDeclarationRequest; response: Declaration },
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
+  useHttp<T>({
+    url: `/declarations/${id}/manager-adjust`,
+    method: 'patch',
+    ...params,
+  });
+
 export const useDuplicateCheck = <
   T extends IHttpGenerics = {
     request: {
@@ -363,7 +414,9 @@ export const useDuplicateCheck = <
     };
     response: DuplicateCheckResponse;
   },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/declarations/duplicate-check',
     method: 'get',
@@ -372,7 +425,9 @@ export const useDuplicateCheck = <
 
 export const usePublicationClassifications = <
   T extends IHttpGenerics = { request: undefined; response: PublicationClassification[] },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/publication-catalog/classifications',
     method: 'get',
@@ -384,7 +439,9 @@ export const useCreatePublicationClassification = <
     request: { name: string; description?: string };
     response: PublicationClassification;
   },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/publication-catalog/classifications',
     method: 'post',
@@ -396,7 +453,9 @@ export const useCreatePublicationSource = <
     request: { name: string; classificationId: string; quartile?: string };
     response: PublicationSource;
   },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/publication-catalog/sources',
     method: 'post',
@@ -408,7 +467,10 @@ export const useUpdatePublicationSource = <
     request: { quartile?: string | null };
     response: PublicationSource;
   },
->(id: string, params?: IHttpType<T>) =>
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: `/publication-catalog/sources/${id}`,
     method: 'patch',
@@ -420,7 +482,9 @@ export const useCreateAcademicYear = <
     request: { name: string; startDate: string; endDate: string; isActive?: boolean };
     response: AcademicYear;
   },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/academic-years',
     method: 'post',
@@ -444,7 +508,9 @@ export const useCreateConversionRule = <
     };
     response: ConversionRule;
   },
->(params?: IHttpType<T>) =>
+>(
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: '/conversion-rules',
     method: 'post',
@@ -470,7 +536,10 @@ export const useUpdateConversionRule = <
     }>;
     response: ConversionRule;
   },
->(id: string, params?: IHttpType<T>) =>
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
   useHttp<T>({
     url: `/conversion-rules/${id}`,
     method: 'patch',

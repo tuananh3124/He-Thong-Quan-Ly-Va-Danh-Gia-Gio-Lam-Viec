@@ -20,6 +20,8 @@ import { ROLE } from '@projectname/shared';
 import { Payload, Roles } from '@/common';
 import { IPayloadType } from '@/common/decorators/types';
 import { CreateDeclarationDto } from './dto/create';
+import { DeclarationFeedbackDto } from './dto/feedback';
+import { ManagerAdjustDeclarationDto } from './dto/manager-adjust';
 import { ReviewDeclarationDto } from './dto/review';
 import { DeclarationUrlMetadataDto } from './dto/url-metadata';
 import { DeclarationsService } from './service';
@@ -97,7 +99,10 @@ export class DeclarationsController {
     FileInterceptor('file', {
       limits: { fileSize: 20 * 1024 * 1024 },
       fileFilter: (_request, file, callback) => {
-        if (file.mimetype !== 'application/pdf' || extname(file.originalname).toLowerCase() !== '.pdf') {
+        if (
+          file.mimetype !== 'application/pdf' ||
+          extname(file.originalname).toLowerCase() !== '.pdf'
+        ) {
           callback(new BadRequestException('Chỉ hỗ trợ tệp PDF minh chứng'), false);
           return;
         }
@@ -143,7 +148,10 @@ export class DeclarationsController {
     FileInterceptor('file', {
       limits: { fileSize: 20 * 1024 * 1024 },
       fileFilter: (_request, file, callback) => {
-        if (file.mimetype !== 'application/pdf' || extname(file.originalname).toLowerCase() !== '.pdf') {
+        if (
+          file.mimetype !== 'application/pdf' ||
+          extname(file.originalname).toLowerCase() !== '.pdf'
+        ) {
           callback(new BadRequestException('Only PDF evidence is supported'), false);
           return;
         }
@@ -213,5 +221,27 @@ export class DeclarationsController {
     @Body() dto: ReviewDeclarationDto,
   ) {
     return this.declarationsService.review(id, reviewerId, reviewerRole, dto);
+  }
+
+  @Post(':id/feedback')
+  @Roles(ROLE.Staff)
+  submitFeedback(
+    @Param('id') id: string,
+    @Payload('userId') userId: IPayloadType['userId'],
+    @Payload('role') role: IPayloadType['role'],
+    @Body() dto: DeclarationFeedbackDto,
+  ) {
+    return this.declarationsService.submitFeedback(id, userId, role, dto);
+  }
+
+  @Patch(':id/manager-adjust')
+  @Roles(ROLE.Manager, ROLE.Admin)
+  managerAdjust(
+    @Param('id') id: string,
+    @Payload('userId') managerId: IPayloadType['userId'],
+    @Payload('role') role: IPayloadType['role'],
+    @Body() dto: ManagerAdjustDeclarationDto,
+  ) {
+    return this.declarationsService.managerAdjust(id, managerId, role, dto);
   }
 }

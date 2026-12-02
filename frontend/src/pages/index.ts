@@ -1,5 +1,7 @@
 export * from './Dashboard';
 export * from './Login';
+export * from './ForgotPassword';
+export * from './ResetPassword';
 export * from './Products';
 export * from './Settings';
 export * from './HelpCenter';

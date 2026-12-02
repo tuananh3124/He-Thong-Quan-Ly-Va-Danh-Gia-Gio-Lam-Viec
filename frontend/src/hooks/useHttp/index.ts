@@ -19,13 +19,34 @@ const translateMessage = (value: unknown): string => {
     [/^(?:User not found|Tenant not found)$/i, 'Không tìm thấy thông tin yêu cầu.'],
     [/^Email is already registered$/i, 'Email này đã được đăng ký.'],
     [/^Only managers can access this report$/i, 'Chỉ tài khoản quản lý mới được xem báo cáo này.'],
-    [/^Only draft or rejected declarations can be edited$/i, 'Chỉ được sửa bản nháp hoặc bản kê khai bị từ chối.'],
-    [/^Only draft or rejected declarations can be deleted$/i, 'Chỉ được xóa bản nháp hoặc bản kê khai bị từ chối.'],
+    [
+      /^Only draft or rejected declarations can be edited$/i,
+      'Chỉ được sửa bản nháp hoặc bản kê khai bị từ chối.',
+    ],
+    [
+      /^Only draft or rejected declarations can be deleted$/i,
+      'Chỉ được xóa bản nháp hoặc bản kê khai bị từ chối.',
+    ],
     [/^Only submitted declarations can be reviewed$/i, 'Chỉ được xem xét bản kê khai đã gửi.'],
+    [
+      /^Only approved teaching assignments can receive feedback$/i,
+      'Chỉ bản phân công giảng dạy đã duyệt mới nhận được phản hồi.',
+    ],
+    [
+      /^Feedback is only available for teaching assignments$/i,
+      'Chỉ bản kê khai giảng dạy mới được gửi phản hồi.',
+    ],
+    [
+      /^Only the declaration owner can send feedback$/i,
+      'Chỉ người sở hữu bản kê khai mới được gửi phản hồi.',
+    ],
     [/^A rejection reason is required$/i, 'Vui lòng nhập lý do từ chối.'],
     [/^The uploaded file is not a valid PDF$/i, 'Tệp tải lên không phải là PDF hợp lệ.'],
     [/^A PDF evidence file is required$/i, 'Vui lòng chọn tệp PDF minh chứng.'],
-    [/^Evidence can only be changed on draft or rejected declarations$/i, 'Chỉ được thay tệp ở bản nháp hoặc bản kê khai bị từ chối.'],
+    [
+      /^Evidence can only be changed on draft or rejected declarations$/i,
+      'Chỉ được thay tệp ở bản nháp hoặc bản kê khai bị từ chối.',
+    ],
     [/^No evidence file is attached$/i, 'Bản kê khai chưa có tệp minh chứng.'],
     [/^Declaration not found$/i, 'Không tìm thấy bản kê khai.'],
     [/^Academic year not found$/i, 'Không tìm thấy năm học.'],
@@ -58,8 +79,7 @@ const handleHttpError = (
   };
 
   const errorMessage =
-    errorMap[status] ||
-    translateMessage(error?.response?.data?.meta?.message || error?.message);
+    errorMap[status] || translateMessage(error?.response?.data?.meta?.message || error?.message);
 
   if (httpStrategy?.[status]) httpStrategy[status]();
 
@@ -184,7 +204,9 @@ export const useHttp = <T extends IHttpGenerics = IHttpGenerics>({
       if (success.message) {
         const isDefault = success.message === 'default';
         const responseMessage =
-          typeof responseData.data === 'string' ? translateMessage(responseData.data) : 'Đã thực hiện thành công.';
+          typeof responseData.data === 'string'
+            ? translateMessage(responseData.data)
+            : 'Đã thực hiện thành công.';
         const finalMessage = isDefault ? responseMessage : success.message;
         message.success({
           key: loadingKey,
