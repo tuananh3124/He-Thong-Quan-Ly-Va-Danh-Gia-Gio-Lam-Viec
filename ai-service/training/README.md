@@ -122,3 +122,47 @@ Chạy `python training/prepare_language_dataset.py` để tạo bộ cân bằn
 ngữ tại `data/processed/language_id`. Checkpoint `models/language_xlmr_v1`
 được fine-tune trên 4.000 mẫu train và đạt Accuracy 100% trên tập test 1.000
 bản ghi. Kết quả này vẫn cần tiếp tục kiểm tra trên văn bản thực tế của dự án.
+
+## Chạy mô hình lần đầu trên máy mới
+
+Repository có kèm bộ dữ liệu nguồn trong `data/model-training-data.zip`.
+Script sẽ tự giải nén vào `data/external`. Trọng số XLM-R
+không đưa vào Git vì hai checkpoint có kích thước nhiều GB. Script bên dưới sẽ
+tự tạo môi trường `.venv-ml` trên ổ đĩa dự án, cài thư viện, tải
+`FacebookAI/xlm-roberta-base` từ Hugging Face vào `.cache/huggingface`, chuẩn bị
+dữ liệu và huấn luyện lại hai mô hình:
+
+```powershell
+cd D:\DOANTOTNGHIEP\ai-service
+.\setup_ai_models.ps1 -Train
+```
+
+Lần đầu có thể mất nhiều thời gian vì phải tải mô hình nền và huấn luyện. Nếu
+chỉ muốn chuẩn bị dữ liệu trước, chạy:
+
+```powershell
+.\setup_ai_models.ps1
+```
+
+Sau khi huấn luyện xong, bảo đảm `ai-service/.env` có:
+
+```dotenv
+ANALYZER_DOCUMENT_MODEL_PATH=models/document_type_xlmr_v3
+ANALYZER_LANGUAGE_MODEL_PATH=models/language_xlmr_v1
+```
+
+Khởi động API:
+
+```powershell
+.\.venv-ml\Scripts\Activate.ps1
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+Muốn chạy nhanh để kiểm tra pipeline trên máy yếu, có thể giới hạn số bước:
+
+```powershell
+.\setup_ai_models.ps1 -Train -DocumentMaxSteps 50 -LanguageMaxSteps 50
+```
+
+Các checkpoint sinh ra trong thư mục `models/` chỉ nằm cục bộ; không commit
+chúng lên GitHub vì vượt giới hạn kích thước phù hợp của repository.
