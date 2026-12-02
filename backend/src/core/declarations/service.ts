@@ -8,9 +8,17 @@ import { randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import axios from 'axios';
-import { ACTIVITY_TYPE, DECLARATION_STATUS, ROLE, ROLE_TYPE, STAFF_CATEGORY } from '@projectname/shared';
+import {
+  ACTIVITY_TYPE,
+  DECLARATION_STATUS,
+  ROLE,
+  ROLE_TYPE,
+  STAFF_CATEGORY,
+} from '@projectname/shared';
 import { PrismaService } from '@/common';
 import { CreateDeclarationDto } from './dto/create';
+import { DeclarationFeedbackDto } from './dto/feedback';
+import { ManagerAdjustDeclarationDto } from './dto/manager-adjust';
 import { ReviewDeclarationDto } from './dto/review';
 import { DeclarationRuleEngineService } from './rule-engine.service';
 import { getEnv } from '@/utils';
@@ -142,7 +150,9 @@ export class DeclarationsService {
       user.staffCategory === STAFF_CATEGORY.Researcher &&
       activityType !== ACTIVITY_TYPE.RESEARCH
     ) {
-      throw new ForbiddenException('Nghiên cứu viên chỉ được kê khai hoạt động nghiên cứu khoa học');
+      throw new ForbiddenException(
+        'Nghiên cứu viên chỉ được kê khai hoạt động nghiên cứu khoa học',
+      );
     }
     if (
       user?.role === ROLE.Staff &&
@@ -153,13 +163,19 @@ export class DeclarationsService {
     }
   }
 
-  private async assertDeclarationAuthorMatchesUser(userId: string, activityType: string, authors?: CreateDeclarationDto['authors']) {
+  private async assertDeclarationAuthorMatchesUser(
+    userId: string,
+    activityType: string,
+    authors?: CreateDeclarationDto['authors'],
+  ) {
     if (activityType !== ACTIVITY_TYPE.RESEARCH) return;
     const user = await this.prisma.users.findUnique({
       where: { id: parseId(userId, 'userId') },
       select: { name: true },
     });
-    const matched = (authors ?? []).some((author) => personNameMatches(user?.name ?? '', author.authorName));
+    const matched = (authors ?? []).some((author) =>
+      personNameMatches(user?.name ?? '', author.authorName),
+    );
     if (!matched) {
       throw new BadRequestException('Tên tác giả phải trùng với tên tài khoản của người kê khai');
     }
@@ -170,7 +186,11 @@ export class DeclarationsService {
     if (!serviceUrl) return null;
     try {
       const form = new FormData();
-      form.append('file', new Blob([new Uint8Array(buffer)], { type: 'application/pdf' }), originalName);
+      form.append(
+        'file',
+        new Blob([new Uint8Array(buffer)], { type: 'application/pdf' }),
+        originalName,
+      );
       const response = await axios.post(`${serviceUrl.replace(/\/$/, '')}/analyze`, form, {
         timeout: 120_000,
       });
@@ -228,7 +248,9 @@ export class DeclarationsService {
     const sources = await this.prisma.publication_sources.findMany();
     const matches = sources.filter((source) => {
       const candidate = this.normalizeSource(source.name);
-      return candidate === normalized || candidate.includes(normalized) || normalized.includes(candidate);
+      return (
+        candidate === normalized || candidate.includes(normalized) || normalized.includes(candidate)
+      );
     });
     const normalizedQuartile = quartile?.toUpperCase();
     const match = normalizedQuartile
@@ -252,7 +274,11 @@ export class DeclarationsService {
     });
     if (!source || !['Q1', 'Q2', 'Q3', 'Q4'].includes(source.quartile || '')) return undefined;
     const classification = this.normalizeSource(source.classification.name);
-    if (!classification.includes('scopus') && !classification.includes('isi') && !classification.includes('scie')) {
+    if (
+      !classification.includes('scopus') &&
+      !classification.includes('isi') &&
+      !classification.includes('scie')
+    ) {
       return undefined;
     }
     return this.quartileRuleCode(source.quartile);
@@ -270,7 +296,8 @@ export class DeclarationsService {
 
     const metadataAuthors = Array.isArray(metadata.authors)
       ? metadata.authors.filter(
-          (author: unknown): author is string => typeof author === 'string' && Boolean(author.trim()),
+          (author: unknown): author is string =>
+            typeof author === 'string' && Boolean(author.trim()),
         )
       : [];
     return {
@@ -281,13 +308,12 @@ export class DeclarationsService {
         publicationYear: dto.publicationYear ?? metadata.publication_year ?? undefined,
         doi: dto.doi?.trim() || metadata.doi || undefined,
         conversionRuleCode: dto.conversionRuleCode || metadata.suggested_rule_code || undefined,
-        authors:
-          dto.authors?.length
-            ? dto.authors
-            : metadataAuthors.map((author, index) => ({
-                authorName: author,
-                roleType: index === 0 ? 'MAIN_AUTHOR' : 'CO_AUTHOR',
-              })),
+        authors: dto.authors?.length
+          ? dto.authors
+          : metadataAuthors.map((author, index) => ({
+              authorName: author,
+              roleType: index === 0 ? 'MAIN_AUTHOR' : 'CO_AUTHOR',
+            })),
       },
     };
   }
@@ -295,7 +321,9 @@ export class DeclarationsService {
   async list(userId: string, role: ROLE_TYPE, status?: string, academicYearIdValue?: string) {
     const where: any = {
       status,
-      academicYearId: academicYearIdValue ? parseId(academicYearIdValue, 'academicYearId') : undefined,
+      academicYearId: academicYearIdValue
+        ? parseId(academicYearIdValue, 'academicYearId')
+        : undefined,
     };
 
     if (role === ROLE.Manager) {
@@ -306,9 +334,24 @@ export class DeclarationsService {
         select: { id: true },
       });
       where.userId = { in: tenantUsers.map((user) => user.id) };
-      where.status = status ?? {
-        in: [DECLARATION_STATUS.SUBMITTED, DECLARATION_STATUS.APPROVED, DECLARATION_STATUS.REJECTED],
-      };
+      if (status === 'FEEDBACK') {
+        where.feedbackStatus = 'OPEN';
+        where.status = {
+          in: [
+            DECLARATION_STATUS.SUBMITTED,
+            DECLARATION_STATUS.APPROVED,
+            DECLARATION_STATUS.REJECTED,
+          ],
+        };
+      } else {
+        where.status = status ?? {
+          in: [
+            DECLARATION_STATUS.SUBMITTED,
+            DECLARATION_STATUS.APPROVED,
+            DECLARATION_STATUS.REJECTED,
+          ],
+        };
+      }
     } else {
       where.userId = role === ROLE.Admin ? undefined : parseId(userId, 'userId');
     }
@@ -368,17 +411,23 @@ export class DeclarationsService {
       throw new NotFoundException('Không tìm thấy năm học được chọn');
     }
     const workingHourNorms = academicYear
-      ? await this.prisma.working_hour_norms.findMany({ where: { academicYearId: academicYear.id } })
+      ? await this.prisma.working_hour_norms.findMany({
+          where: { academicYearId: academicYear.id },
+        })
       : [];
     const targetHoursFor = (staff: (typeof staffUsers)[number]) => {
       const norm = workingHourNorms.find(
-        (item) => item.academicTitle === (staff.academicTitle ?? '') && item.degree === (staff.degree ?? ''),
+        (item) =>
+          item.academicTitle === (staff.academicTitle ?? '') &&
+          item.degree === (staff.degree ?? ''),
       );
       return norm?.totalHoursNorm ?? 1760;
     };
 
     const declarations = await this.prisma.declarations.findMany({
-      where: academicYear ? { ...where, academicYearId: academicYear.id } : { ...where, id: BigInt(-1) },
+      where: academicYear
+        ? { ...where, academicYearId: academicYear.id }
+        : { ...where, id: BigInt(-1) },
       include: {
         user: {
           select: {
@@ -487,9 +536,12 @@ export class DeclarationsService {
         ? Math.min(Math.round((staff.approvedHours / staff.targetHours) * 100), 100)
         : 0;
       staff.needsAttention = [];
-      if (staff.remainingHours > 0) staff.needsAttention.push(`Còn thiếu ${staff.remainingHours.toFixed(2)} giờ`);
-      if (staff.submittedCount > 0) staff.needsAttention.push(`${staff.submittedCount} bản kê khai đang chờ duyệt`);
-      if (staff.rejectedCount > 0) staff.needsAttention.push(`${staff.rejectedCount} bản kê khai cần bổ sung`);
+      if (staff.remainingHours > 0)
+        staff.needsAttention.push(`Còn thiếu ${staff.remainingHours.toFixed(2)} giờ`);
+      if (staff.submittedCount > 0)
+        staff.needsAttention.push(`${staff.submittedCount} bản kê khai đang chờ duyệt`);
+      if (staff.rejectedCount > 0)
+        staff.needsAttention.push(`${staff.rejectedCount} bản kê khai cần bổ sung`);
       if (staff.declarationCount === 0) staff.needsAttention.push('Chưa có bản kê khai');
     }
 
@@ -506,14 +558,22 @@ export class DeclarationsService {
       totals: statuses,
       staff: [...staffMap.values()].sort((a, b) => b.calculatedHours - a.calculatedHours),
       activities: [...activityMap.values()].sort((a, b) => b.calculatedHours - a.calculatedHours),
-      departments: [...departmentMap.values()].sort((a, b) => b.calculatedHours - a.calculatedHours),
+      departments: [...departmentMap.values()].sort(
+        (a, b) => b.calculatedHours - a.calculatedHours,
+      ),
       rooms: [...roomMap.values()].sort((a, b) => b.calculatedHours - a.calculatedHours),
     };
   }
 
   async duplicateCheck(
     userId: string,
-    params: { name?: string; doi?: string; url?: string; academicYearId?: string; excludeId?: string },
+    params: {
+      name?: string;
+      doi?: string;
+      url?: string;
+      academicYearId?: string;
+      excludeId?: string;
+    },
   ) {
     const normalizedName = normalizeComparable(params.name);
     const normalizedDoi = normalizeComparable(params.doi);
@@ -525,7 +585,9 @@ export class DeclarationsService {
     const declarations = await this.prisma.declarations.findMany({
       where: {
         userId: parseId(userId, 'userId'),
-        academicYearId: params.academicYearId ? parseId(params.academicYearId, 'academicYearId') : undefined,
+        academicYearId: params.academicYearId
+          ? parseId(params.academicYearId, 'academicYearId')
+          : undefined,
         id: params.excludeId ? { not: parseId(params.excludeId, 'excludeId') } : undefined,
       },
       select: {
@@ -569,7 +631,10 @@ export class DeclarationsService {
     const academicYearId = parseId(dto.academicYearId, 'academicYearId');
     const sourceId = dto.sourceId
       ? parseId(dto.sourceId, 'sourceId')
-      : await this.matchPublicationSource(enriched.metadata?.source_name, enriched.metadata?.quartile);
+      : await this.matchPublicationSource(
+          enriched.metadata?.source_name,
+          enriched.metadata?.quartile,
+        );
 
     const academicYear = await this.prisma.academic_years.findUnique({
       where: { id: academicYearId },
@@ -590,7 +655,10 @@ export class DeclarationsService {
         activityType: dto.activityType,
         name: dto.name?.trim() || enriched.metadata?.title || 'Minh chứng chờ phân tích',
         conversionRuleCode:
-          dto.conversionRuleCode?.trim() || enriched.metadata?.suggested_rule_code || catalogRuleCode || null,
+          dto.conversionRuleCode?.trim() ||
+          enriched.metadata?.suggested_rule_code ||
+          catalogRuleCode ||
+          null,
         quantity: dto.quantity ?? 1,
         publicationYear: dto.publicationYear,
         doi: dto.doi?.trim() || undefined,
@@ -607,7 +675,8 @@ export class DeclarationsService {
               })),
             }
           : undefined,
-        aiConfidence: typeof enriched.metadata?.confidence === 'number' ? enriched.metadata.confidence : null,
+        aiConfidence:
+          typeof enriched.metadata?.confidence === 'number' ? enriched.metadata.confidence : null,
         aiRawResult: enriched.metadata ?? undefined,
         aiProcessedAt: enriched.metadata ? new Date() : undefined,
       },
@@ -631,7 +700,9 @@ export class DeclarationsService {
     dto = enriched.dto;
     await this.assertActivityAllowed(userId, dto.activityType);
     await this.assertDeclarationAuthorMatchesUser(userId, dto.activityType, dto.authors);
-    if (![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)) {
+    if (
+      ![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)
+    ) {
       throw new BadRequestException('Only draft or rejected declarations can be edited');
     }
     this.validateAuthorAllocations(dto.authors);
@@ -639,8 +710,13 @@ export class DeclarationsService {
     const academicYearId = parseId(dto.academicYearId, 'academicYearId');
     const sourceId = dto.sourceId
       ? parseId(dto.sourceId, 'sourceId')
-      : (await this.matchPublicationSource(enriched.metadata?.source_name, enriched.metadata?.quartile)) ?? null;
-    const academicYear = await this.prisma.academic_years.findUnique({ where: { id: academicYearId } });
+      : ((await this.matchPublicationSource(
+          enriched.metadata?.source_name,
+          enriched.metadata?.quartile,
+        )) ?? null);
+    const academicYear = await this.prisma.academic_years.findUnique({
+      where: { id: academicYearId },
+    });
     if (!academicYear) throw new NotFoundException('Academic year not found');
     let catalogRuleCode: string | undefined;
     if (sourceId) {
@@ -655,14 +731,18 @@ export class DeclarationsService {
         activityType: dto.activityType,
         name: dto.name?.trim() || enriched.metadata?.title || 'Minh chứng chờ phân tích',
         conversionRuleCode:
-          dto.conversionRuleCode?.trim() || enriched.metadata?.suggested_rule_code || catalogRuleCode || null,
+          dto.conversionRuleCode?.trim() ||
+          enriched.metadata?.suggested_rule_code ||
+          catalogRuleCode ||
+          null,
         quantity: dto.quantity ?? 1,
         publicationYear: dto.publicationYear ?? null,
         doi: dto.doi?.trim() || null,
         url: dto.url?.trim() || null,
         academicYearId,
         sourceId,
-        aiConfidence: typeof enriched.metadata?.confidence === 'number' ? enriched.metadata.confidence : null,
+        aiConfidence:
+          typeof enriched.metadata?.confidence === 'number' ? enriched.metadata.confidence : null,
         aiRawResult: enriched.metadata ?? null,
         aiProcessedAt: enriched.metadata ? new Date() : null,
         calculatedHours: null,
@@ -688,7 +768,9 @@ export class DeclarationsService {
     const declaration = await this.findById(id);
     if (!declaration) throw new NotFoundException('Declaration not found');
     this.assertOwner(declaration, userId, role);
-    if (![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)) {
+    if (
+      ![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)
+    ) {
       throw new BadRequestException('Only draft or rejected declarations can be deleted');
     }
 
@@ -706,7 +788,9 @@ export class DeclarationsService {
     const specified = authors.filter((author) => author.allocationPercentage != null);
     if (!specified.length) return;
     if (specified.length !== authors.length) {
-      throw new BadRequestException('Enter a contribution percentage for every author or leave all blank');
+      throw new BadRequestException(
+        'Enter a contribution percentage for every author or leave all blank',
+      );
     }
     const total = specified.reduce((sum, author) => sum + (author.allocationPercentage ?? 0), 0);
     if (Math.abs(total - 100) > 0.01) {
@@ -729,8 +813,12 @@ export class DeclarationsService {
     const declaration = await this.findById(id);
     if (!declaration) throw new NotFoundException('Declaration not found');
     this.assertOwner(declaration, userId, role);
-    if (![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)) {
-      throw new BadRequestException('Evidence can only be changed on draft or rejected declarations');
+    if (
+      ![DECLARATION_STATUS.DRAFT, DECLARATION_STATUS.REJECTED].includes(declaration.status as any)
+    ) {
+      throw new BadRequestException(
+        'Evidence can only be changed on draft or rejected declarations',
+      );
     }
 
     const storageDirectory = join(process.cwd(), 'uploads', 'evidence');
@@ -758,7 +846,8 @@ export class DeclarationsService {
     if (aiResult) {
       const aiAuthors = Array.isArray(aiResult.authors)
         ? aiResult.authors.filter(
-            (author: unknown): author is string => typeof author === 'string' && Boolean(author.trim()),
+            (author: unknown): author is string =>
+              typeof author === 'string' && Boolean(author.trim()),
           )
         : [];
       const aiSourceId = !declaration.sourceId
@@ -769,7 +858,10 @@ export class DeclarationsService {
         aiRawResult: aiResult,
         aiProcessedAt: new Date(),
       };
-      if ((!declaration.name || declaration.name === 'Minh chứng chờ phân tích') && aiResult.title) {
+      if (
+        (!declaration.name || declaration.name === 'Minh chứng chờ phân tích') &&
+        aiResult.title
+      ) {
         aiData.name = aiResult.title;
       }
       if (!declaration.publicationYear && aiResult.publication_year) {
@@ -778,7 +870,8 @@ export class DeclarationsService {
       if (!declaration.doi && aiResult.doi) aiData.doi = aiResult.doi;
       if (!declaration.conversionRuleCode) {
         aiData.conversionRuleCode =
-          aiResult.suggested_rule_code || (aiSourceId ? await this.ruleCodeFromPublicationSource(aiSourceId) : undefined);
+          aiResult.suggested_rule_code ||
+          (aiSourceId ? await this.ruleCodeFromPublicationSource(aiSourceId) : undefined);
       }
       if (aiSourceId) aiData.sourceId = aiSourceId;
       if (!declaration.authors?.length && aiAuthors.length) {
@@ -908,6 +1001,86 @@ export class DeclarationsService {
     });
 
     return serialize(updated);
+  }
+
+  async submitFeedback(
+    idValue: string,
+    userId: string,
+    role: ROLE_TYPE,
+    dto: DeclarationFeedbackDto,
+  ) {
+    const id = parseId(idValue, 'id');
+    const declaration = await this.findById(id);
+    if (!declaration) throw new NotFoundException('Declaration not found');
+    if (role !== ROLE.Staff || declaration.userId.toString() !== userId) {
+      throw new ForbiddenException('Only the declaration owner can send feedback');
+    }
+    if (declaration.activityType !== ACTIVITY_TYPE.TEACHING) {
+      throw new BadRequestException('Feedback is only available for teaching assignments');
+    }
+    if (declaration.status !== DECLARATION_STATUS.APPROVED) {
+      throw new BadRequestException('Only approved teaching assignments can receive feedback');
+    }
+    const message = dto.message?.trim();
+    if (!message) throw new BadRequestException('Feedback message is required');
+
+    const updated = await this.prisma.declarations.update({
+      where: { id },
+      data: {
+        feedbackStatus: 'OPEN',
+        staffFeedback: message,
+        staffFeedbackAt: new Date(),
+        managerResponse: null,
+        managerResponseAt: null,
+      },
+    });
+    return serialize(await this.findById(updated.id));
+  }
+
+  async managerAdjust(
+    idValue: string,
+    managerId: string,
+    role: ROLE_TYPE,
+    dto: ManagerAdjustDeclarationDto,
+  ) {
+    const id = parseId(idValue, 'id');
+    const declaration = await this.findById(id);
+    if (!declaration) throw new NotFoundException('Declaration not found');
+    if (declaration.activityType !== ACTIVITY_TYPE.TEACHING) {
+      throw new BadRequestException('Only teaching assignments can be adjusted here');
+    }
+    if (declaration.feedbackStatus !== 'OPEN') {
+      throw new BadRequestException('This declaration has no open feedback');
+    }
+    if (role === ROLE.Manager) {
+      const managerTenantId = await this.managerTenantId(managerId);
+      const owner = await this.prisma.users.findUnique({
+        where: { id: declaration.userId },
+        select: { tenantId: true },
+      });
+      if (!owner?.tenantId || owner.tenantId !== managerTenantId) {
+        throw new ForbiddenException('You cannot adjust declarations outside your tenant');
+      }
+    } else if (role !== ROLE.Admin) {
+      throw new ForbiddenException('Only managers can adjust teaching assignments');
+    }
+
+    const response = dto.response?.trim();
+    if (!response) throw new BadRequestException('Manager response is required');
+
+    await this.prisma.declarations.update({
+      where: { id },
+      data: {
+        name: dto.name?.trim() || declaration.name,
+        quantity: dto.quantity ?? declaration.quantity,
+        conversionRuleCode: dto.conversionRuleCode?.trim() || declaration.conversionRuleCode,
+        managerResponse: response,
+        managerResponseAt: new Date(),
+        feedbackStatus: 'RESOLVED',
+      },
+    });
+    await this.ruleEngine.calculate(id);
+    return serialize(await this.findById(id));
   }
 
   private async managerTenantId(managerId: string) {

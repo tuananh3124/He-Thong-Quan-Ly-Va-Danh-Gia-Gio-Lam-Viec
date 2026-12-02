@@ -141,6 +141,11 @@ model declarations {
   reviewedById        BigInt?
   reviewedBy          users?                @relation("DeclarationReviewer", fields: [reviewedById], references: [id])
   rejectionReason     String?
+  feedbackStatus      String                 @default("NONE")
+  staffFeedback       String?
+  staffFeedbackAt     DateTime?
+  managerResponse     String?
+  managerResponseAt   DateTime?
   aiRawResult         Json?
   aiProcessedAt       DateTime?
   appliedRuleId       BigInt?

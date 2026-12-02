@@ -29,7 +29,13 @@ def main() -> None:
     parser.add_argument("--input", default="data/external/document_types/document_type_corpus_merged.jsonl")
     parser.add_argument("--output-dir", default="data/processed/document_type_vi")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--labels",
+        default=",".join(LABELS),
+        help="Comma-separated labels to keep; useful when a model intentionally uses a subset of document types",
+    )
     args = parser.parse_args()
+    selected_labels = tuple(item.strip() for item in args.labels.split(",") if item.strip())
 
     rows: list[dict] = []
     for line in Path(args.input).read_text(encoding="utf-8").splitlines():
@@ -39,7 +45,7 @@ def main() -> None:
         language = str(item.get("language") or "").lower()
         label = item.get("document_label")
         text = str(item.get("text") or "").strip()
-        if language not in {"vi", "vie", "vietnamese"} or label not in LABELS or len(text) < 20:
+        if language not in {"vi", "vie", "vietnamese"} or label not in selected_labels or len(text) < 20:
             continue
         rows.append({"text": text, "label": label, "language": "Vietnamese", "id": item.get("id")})
 
@@ -48,7 +54,7 @@ def main() -> None:
         grouped[row["label"]].append(row)
     rng = random.Random(args.seed)
     splits: dict[str, list[dict]] = {"train": [], "validation": [], "test": []}
-    for label in LABELS:
+    for label in selected_labels:
         values = grouped.get(label, [])
         rng.shuffle(values)
         n_test = max(1, round(len(values) * 0.15)) if values else 0
@@ -62,7 +68,7 @@ def main() -> None:
     write_jsonl(Path(args.output_dir) / "all.jsonl", rows)
     manifest = {
         "language": "Vietnamese",
-        "labels": [label for label in LABELS if grouped.get(label)],
+        "labels": [label for label in selected_labels if grouped.get(label)],
         "counts": dict(Counter(row["label"] for row in rows)),
         "splits": {name: len(values) for name, values in splits.items()},
         "split_ratio": "70/15/15 approximately, stratified by label",

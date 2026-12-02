@@ -1,0 +1,16 @@
+{
+  "records": 510,
+  "language": "Vietnamese",
+  "labels": {
+    "JOURNAL_ARTICLE": 194,
+    "CONFERENCE_PAPER": 0,
+    "THESIS": 51,
+    "RESEARCH_REPORT": 149,
+    "TEXTBOOK": 7,
+    "OTHER": 109
+  },
+  "source": "OpenAlex works API with cursor paging",
+  "filter": "language:vi + Vietnamese character/marker check",
+  "teaching_assignment_note": "Teaching assignments remain sourced from the project's real assignment files.",
+  "output": "data\\external\\document_types\\openalex_document_type_corpus_vi_cursor.jsonl"
+}

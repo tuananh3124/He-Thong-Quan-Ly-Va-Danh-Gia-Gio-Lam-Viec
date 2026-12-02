@@ -1,0 +1,24 @@
+{
+  "language": "Vietnamese",
+  "labels": [
+    "JOURNAL_ARTICLE",
+    "THESIS",
+    "RESEARCH_REPORT",
+    "TEACHING_ASSIGNMENT",
+    "OTHER"
+  ],
+  "counts": {
+    "JOURNAL_ARTICLE": 200,
+    "THESIS": 106,
+    "RESEARCH_REPORT": 197,
+    "OTHER": 113,
+    "TEACHING_ASSIGNMENT": 19
+  },
+  "splits": {
+    "train": 443,
+    "validation": 96,
+    "test": 96
+  },
+  "split_ratio": "70/15/15 approximately, stratified by label",
+  "source": "data/external/document_types/document_type_corpus_merged_v2.jsonl"
+}

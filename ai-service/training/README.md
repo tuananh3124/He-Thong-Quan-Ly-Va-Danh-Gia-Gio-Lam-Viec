@@ -106,6 +106,19 @@ Có thể tải lại hoặc mở rộng bộ dữ liệu bằng:
 python training/fetch_scholarly_metadata.py --per-language 100
 ```
 
+Để mở rộng riêng dữ liệu tiếng Việt theo từng loại tài liệu, dùng script có
+phân trang OpenAlex:
+
+```powershell
+$env:OPENALEX_API_KEY="key-cua-ban" # tùy chọn nhưng cần khi phân trang lớn
+python training/fetch_vietnamese_document_type_corpus.py --per-label 300
+```
+
+OpenAlex chỉ cung cấp metadata/abstract; hệ thống không tự tải toàn văn có bản
+quyền. Các biến thể sinh cho nhãn ít mẫu chỉ thay đổi bố cục dòng do PDF/DOCX
+trích xuất, không tạo nội dung học thuật mới và không được đưa vào validation
+hoặc test.
+
 Script chỉ tải metadata và abstract từ OpenAlex, không tự tải PDF của nhà xuất
 bản. Toàn văn chỉ được thêm khi là Open Access hoặc do chủ dự án cung cấp.
 
@@ -133,14 +146,18 @@ tiếng Việt trong luồng chính.
 Sau khi chạy script khởi tạo với `-Train`, model được tạo tại:
 
 ```text
-models/document_type_phobert_vi_v1
+models/document_type_phobert_vi_v2
 models/document_type_xlmr_v3
 ```
 
-Sau khi bổ sung metadata OpenAlex, tập tiếng Việt có 536 mẫu. Script huấn luyện
-có thêm oversampling để các nhãn ít mẫu không bị bỏ qua, đồng thời tăng số bước
-fine-tune PhoBERT. Kết quả cuối cùng cần đánh giá lại sau khi chạy đủ số bước;
-không dùng kết quả thử nhanh 30 bước làm kết luận chính thức.
+Sau khi bổ sung metadata OpenAlex và các biến thể bố cục chỉ dùng cho tập train,
+tập tiếng Việt dùng cho PhoBERT v2 có 635 mẫu thật thuộc 5 nhãn. Tập train được
+bổ sung 74 biến thể bố cục an toàn cho các nhãn ít mẫu; validation/test vẫn giữ
+nguyên dữ liệu thật. Trên cùng 96 mẫu test, PhoBERT v2 đạt Accuracy 77,08% và
+F1 macro 78,15%, so với PhoBERT v1 đạt Accuracy 47,92% và F1 macro 27,04%.
+Các con số này là kết quả của lần chạy thử 100 bước trên CPU; khi chạy đầy đủ
+nhiều bước hơn cần đánh giá lại, không được coi 77,08% là mức cố định cho mọi
+dữ liệu mới.
 
 ## Chạy mô hình lần đầu trên máy mới
 
@@ -167,7 +184,7 @@ Sau khi huấn luyện xong, bảo đảm `ai-service/.env` có:
 
 ```dotenv
 ANALYZER_DOCUMENT_MODEL_PATH=models/document_type_xlmr_v3
-ANALYZER_VIETNAMESE_DOCUMENT_MODEL_PATH=models/document_type_phobert_vi_v1
+ANALYZER_VIETNAMESE_DOCUMENT_MODEL_PATH=models/document_type_phobert_vi_v2
 ANALYZER_LANGUAGE_MODEL_PATH=models/language_xlmr_v1
 ```
 
