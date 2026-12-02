@@ -147,6 +147,20 @@ def _document_predict(text: str):
     )
 
 
+def _vietnamese_document_predict(text: str):
+    return _predict_sequence_model(
+        text,
+        get_settings().analyzer_vietnamese_document_model_path,
+        "DocumentTypePhoBERT",
+    )
+
+
+def _document_predict_for_language(text: str, language: str | None):
+    if language == "Vietnamese" and get_settings().analyzer_vietnamese_document_model_path:
+        return _vietnamese_document_predict(text)
+    return _document_predict(text)
+
+
 def _language_predict(text: str):
     return _predict_sequence_model(
         text,
@@ -259,6 +273,7 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
     model_name = "heuristic-v1"
     document_label: str | None = None
     document_confidence: float | None = None
+    document_model: str | None = None
     language: str | None = None
     language_confidence: float | None = None
     language_prediction = _language_predict(text)
@@ -274,9 +289,9 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
     if language_prediction:
         language, language_confidence, _ = language_prediction
 
-    document_prediction = _document_predict(text)
+    document_prediction = _document_predict_for_language(text, language)
     if document_prediction:
-        document_label, document_confidence, _ = document_prediction
+        document_label, document_confidence, document_model = document_prediction
         activity_by_document = {
             "JOURNAL_ARTICLE": "RESEARCH",
             "CONFERENCE_PAPER": "RESEARCH",
@@ -371,8 +386,8 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
         model_parts.append("LanguageXLMR")
         if language_heuristic_used:
             model_parts.append("LanguageHeuristic")
-    if document_prediction:
-        model_parts.append("DocumentTypeXLMR")
+    if document_model:
+        model_parts.append(document_model)
     if prediction:
         model_parts.append("PublicationXLMR")
     if llm_result:
@@ -395,6 +410,7 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
         document_type=document_type,
         document_label=document_label,
         document_confidence=round(document_confidence, 4) if document_confidence is not None else None,
+        document_model=document_model,
         language=language,
         language_confidence=round(language_confidence, 4) if language_confidence is not None else None,
         activity_type=activity,
