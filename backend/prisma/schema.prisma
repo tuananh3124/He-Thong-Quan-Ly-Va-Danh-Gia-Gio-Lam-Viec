@@ -36,7 +36,20 @@ model users {
 
   declarations         declarations[]
   declarationAuthors   declaration_authors[]
-  reviewedDeclarations declarations[]        @relation("DeclarationReviewer")
+  reviewedDeclarations declarations[]          @relation("DeclarationReviewer")
+  passwordResetTokens  password_reset_tokens[]
+}
+
+model password_reset_tokens {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt
+  user      users     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique() @db.VarChar(64)
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, expiresAt])
 }
 
 model working_hour_norms {
@@ -112,45 +125,45 @@ model author_allocation_rules {
 }
 
 model declarations {
-  id                  BigInt                @id @default(autoincrement())
-  userId              BigInt
-  user                users                 @relation(fields: [userId], references: [id])
-  academicYearId      BigInt
-  academicYear        academic_years        @relation(fields: [academicYearId], references: [id])
-  activityType        String
-  name                String
-  conversionRuleCode  String?
-  quantity            Float                  @default(1)
-  publicationYear     Int?
-  doi                 String?
-  url                 String?
-  evidencePath        String?
+  id                   BigInt                @id @default(autoincrement())
+  userId               BigInt
+  user                 users                 @relation(fields: [userId], references: [id])
+  academicYearId       BigInt
+  academicYear         academic_years        @relation(fields: [academicYearId], references: [id])
+  activityType         String
+  name                 String
+  conversionRuleCode   String?
+  quantity             Float                 @default(1)
+  publicationYear      Int?
+  doi                  String?
+  url                  String?
+  evidencePath         String?
   evidenceOriginalName String?
-  evidenceContentType String?
-  evidenceSize        Int?
-  sourceId            BigInt?
-  source              publication_sources?  @relation(fields: [sourceId], references: [id])
-  status              String
-  aiConfidence        Float?
-  calculatedHours     Float?
-  createdAt           DateTime              @default(now()) @db.Timestamptz(6)
-  updatedAt           DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
-  authors             declaration_authors[]
-  submittedAt         DateTime?
-  reviewedAt          DateTime?
-  reviewedById        BigInt?
-  reviewedBy          users?                @relation("DeclarationReviewer", fields: [reviewedById], references: [id])
-  rejectionReason     String?
-  feedbackStatus      String                 @default("NONE")
-  staffFeedback       String?
-  staffFeedbackAt     DateTime?
-  managerResponse     String?
-  managerResponseAt   DateTime?
-  aiRawResult         Json?
-  aiProcessedAt       DateTime?
-  appliedRuleId       BigInt?
-  appliedRule         conversion_rules?     @relation("AppliedConversionRule", fields: [appliedRuleId], references: [id])
-  appliedRuleSnapshot Json?
+  evidenceContentType  String?
+  evidenceSize         Int?
+  sourceId             BigInt?
+  source               publication_sources?  @relation(fields: [sourceId], references: [id])
+  status               String
+  aiConfidence         Float?
+  calculatedHours      Float?
+  createdAt            DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  authors              declaration_authors[]
+  submittedAt          DateTime?
+  reviewedAt           DateTime?
+  reviewedById         BigInt?
+  reviewedBy           users?                @relation("DeclarationReviewer", fields: [reviewedById], references: [id])
+  rejectionReason      String?
+  feedbackStatus       String                @default("NONE")
+  staffFeedback        String?
+  staffFeedbackAt      DateTime?
+  managerResponse      String?
+  managerResponseAt    DateTime?
+  aiRawResult          Json?
+  aiProcessedAt        DateTime?
+  appliedRuleId        BigInt?
+  appliedRule          conversion_rules?     @relation("AppliedConversionRule", fields: [appliedRuleId], references: [id])
+  appliedRuleSnapshot  Json?
 
   @@index([userId, academicYearId, status])
 }

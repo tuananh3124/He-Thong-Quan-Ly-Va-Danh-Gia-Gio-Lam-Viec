@@ -52,6 +52,30 @@ export const useRefreshToken = <
     ...params,
   });
 
+export const useForgotPassword = <
+  T extends IHttpGenerics = {
+    request: { email: string };
+    response: { message: string; developmentResetUrl?: string };
+  },
+>(params?: IHttpType<T>) =>
+  useHttp<T>({
+    url: '/auth/forgot-password',
+    method: 'post',
+    ...params,
+  });
+
+export const useResetPassword = <
+  T extends IHttpGenerics = {
+    request: { token: string; newPassword: string };
+    response: { message: string };
+  },
+>(params?: IHttpType<T>) =>
+  useHttp<T>({
+    url: '/auth/reset-password',
+    method: 'post',
+    ...params,
+  });
+
 export const useUpdateProfile = <
   T extends IHttpGenerics = {
     request: {

@@ -169,6 +169,9 @@ export type ManagerSummary = {
     name: string;
     email: string;
     staffCategory?: string | null;
+    academicTitle?: string | null;
+    degree?: string | null;
+    managementRole?: string | null;
     targetHours: number;
     declarationCount: number;
     calculatedHours: number;

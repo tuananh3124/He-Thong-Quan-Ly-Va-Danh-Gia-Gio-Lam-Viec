@@ -5,4 +5,8 @@ export type ENV_TYPE =
   | 'REDIS_HOST'
   | 'NODE_ENV'
   | 'BASE_URL'
+  | 'FRONTEND_URL'
   | 'AI_SERVICE_URL'
+  | 'RESEND_API_KEY'
+  | 'MAIL_FROM'
+  | 'PASSWORD_RESET_TTL_MINUTES'

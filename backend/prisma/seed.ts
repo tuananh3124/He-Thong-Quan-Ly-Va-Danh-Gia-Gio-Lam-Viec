@@ -8,6 +8,7 @@ const adapter = new PrismaPg({ connectionString: getEnv('DATABASE_URL') });
 const prisma = new PrismaClient({ adapter });
 
 const roundsOfHashing = 10;
+const researcherTestEmail = 'anhnt.b22cn032@stu.ptit.edu.vn';
 
 const spreadsheetStaff = [
   { name: 'Phạm Hồng Tung', email: 'pham.hong.tung@example.test', academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
@@ -45,15 +46,21 @@ async function main() {
     });
   }
 
-  const user = await prisma.users.findUnique({
-    where: { email: 'test@test.com' },
+  const user = await prisma.users.findFirst({
+    where: {
+      OR: [
+        { email: researcherTestEmail },
+        { email: 'nguyentuananh03012004@gmail.com' },
+        { email: 'test@test.com' },
+      ],
+    },
   });
 
   if (!user) {
     await prisma.users.create({
       data: {
         name: 'Lý Việt Trường',
-        email: 'test@test.com',
+        email: researcherTestEmail,
         password: passwordTest,
         tenantId: tenant.id,
         role: ROLE.Staff,
@@ -67,6 +74,7 @@ async function main() {
       where: { id: user.id },
       data: {
         name: 'Lý Việt Trường',
+        email: researcherTestEmail,
         password: passwordTest,
         tenantId: tenant.id,
         role: ROLE.Staff,

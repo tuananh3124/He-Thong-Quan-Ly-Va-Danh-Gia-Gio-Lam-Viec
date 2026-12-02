@@ -16,6 +16,7 @@ export const AuthProvider: React.FC<{
   const { logout, token, loginUrl, dashboardUrl } = useAuthHook();
   const navigate = useNavigate();
   const needAuth = route?.handle?.auth;
+  const isPasswordRecoveryRoute = route?.path === '/forgot-password' || route?.path === '/reset-password';
 
   const {
     fetchData,
@@ -41,21 +42,28 @@ export const AuthProvider: React.FC<{
   });
 
   useEffect(() => {
+    if (isPasswordRecoveryRoute) {
+      setStatus('complete');
+      return;
+    }
+
     if (token) {
       fetchData();
       setStatus('waiting');
     } else {
       setStatus('complete');
     }
-  }, [token]);
+  }, [token, isPasswordRecoveryRoute]);
 
   useEffect(() => {
+    if (isPasswordRecoveryRoute) return;
+
     if (!token && needAuth) {
       navigate(loginUrl, { replace: true });
     } else if (user && !needAuth) {
       navigate(dashboardUrl, { replace: true });
     }
-  }, [token, user, needAuth]);
+  }, [token, user, needAuth, isPasswordRecoveryRoute]);
 
   if (status === 'waiting' || (!token && needAuth) || (user && !needAuth))
     return (

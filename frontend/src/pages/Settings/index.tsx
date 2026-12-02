@@ -8,6 +8,7 @@ import { ROLE, STAFF_CATEGORY } from '@projectname/shared';
 export const Settings: React.FC = () => {
   const { user, actions } = useGlobal();
   const [form] = Form.useForm();
+  const isStaff = user?.role === ROLE.Staff;
   const updateProfile = useUpdateProfile({
     success: {
       message: 'Đã cập nhật hồ sơ',
@@ -33,12 +34,17 @@ export const Settings: React.FC = () => {
           }}
           onFinish={(values) => updateProfile.fetchData({ data: values })}
         >
-          <Form.Item name="name" label="Họ và tên" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item name="academicTitle" label="Chức danh"><Input /></Form.Item>
-          <Form.Item name="degree" label="Trình độ"><Input /></Form.Item>
-          <Form.Item name="managementRole" label="Chức vụ quản lý"><Input /></Form.Item>
-          <Form.Item name="department" label="Khoa"><Input /></Form.Item>
-          <Form.Item name="room" label="Phòng/Bộ môn"><Input /></Form.Item>
+          <Form.Item name="name" label="Họ và tên" rules={[{ required: true }]}><Input disabled={isStaff} /></Form.Item>
+          <Form.Item name="academicTitle" label="Chức danh"><Input disabled={isStaff} /></Form.Item>
+          <Form.Item name="degree" label="Trình độ"><Input disabled={isStaff} /></Form.Item>
+          <Form.Item name="managementRole" label="Chức vụ quản lý"><Input disabled={isStaff} /></Form.Item>
+          <Form.Item name="department" label="Khoa"><Input disabled={isStaff} /></Form.Item>
+          <Form.Item name="room" label="Phòng/Bộ môn"><Input disabled={isStaff} /></Form.Item>
+          {isStaff && (
+            <Typography.Paragraph type="secondary">
+              Họ tên, chức danh, trình độ, chức vụ và đơn vị công tác do quản lý hoặc quản trị viên cập nhật.
+            </Typography.Paragraph>
+          )}
           <Button type="primary" htmlType="submit" loading={updateProfile.loading}>Lưu hồ sơ</Button>
         </Form>
         <Descriptions column={{ xs: 1, sm: 2 }} bordered>
