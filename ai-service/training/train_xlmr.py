@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--class-weighted", action="store_true", help="Use softened inverse-frequency class weights")
+    parser.add_argument("--oversample", action="store_true", help="Repeat minority classes to balance the training split")
     parser.add_argument("--skip-eval", action="store_true", help="Skip validation/test evaluation during training")
     args = parser.parse_args()
 
@@ -83,6 +84,18 @@ def main() -> None:
         (Path(args.output) / "label_map.json").write_text(
             json.dumps(label_to_id, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+    if args.oversample:
+        train = dataset["train"]
+        counts = np.bincount(train["label"], minlength=len(labels))
+        target = int(counts.max()) if len(counts) else 0
+        balanced_indices: list[int] = []
+        for label_id, count in enumerate(counts):
+            indices = [index for index, value in enumerate(train["label"]) if value == label_id]
+            if not indices:
+                continue
+            balanced_indices.extend(indices[index % len(indices)] for index in range(target))
+        dataset["train"] = train.select(balanced_indices)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
     def tokenize(batch):

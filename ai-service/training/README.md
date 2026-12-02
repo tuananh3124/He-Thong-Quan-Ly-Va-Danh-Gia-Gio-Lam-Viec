@@ -123,31 +123,24 @@ ngữ tại `data/processed/language_id`. Checkpoint `models/language_xlmr_v1`
 được fine-tune trên 4.000 mẫu train và đạt Accuracy 100% trên tập test 1.000
 bản ghi. Kết quả này vẫn cần tiếp tục kiểm tra trên văn bản thực tế của dự án.
 
-## PhoBERT và XLM-R cho tài liệu tiếng Việt
+## Lựa chọn model theo ngôn ngữ
 
-XLM-R trước tiên nhận diện ngôn ngữ. Khi kết quả là tiếng Việt, hệ thống có thể
-dùng PhoBERT để phân loại loại tài liệu; với các ngôn ngữ khác, hệ thống dùng
-XLM-R. PhoBERT được fine-tune và so sánh với XLM-R trên cùng bộ tài liệu tiếng
-Việt, cùng cách chia train/validation/test.
+XLM-R trước tiên nhận diện ngôn ngữ. Khi kết quả là tiếng Việt, hệ thống dùng
+PhoBERT để phân loại loại tài liệu. Khi kết quả là tiếng Anh, tiếng Nga hoặc
+tiếng Trung, hệ thống dùng XLM-R. Không dùng XLM-R để phân loại loại tài liệu
+tiếng Việt trong luồng chính.
 
-Sau khi chạy script khởi tạo với `-Train`, kết quả được lưu tại:
+Sau khi chạy script khởi tạo với `-Train`, model được tạo tại:
 
 ```text
 models/document_type_phobert_vi_v1
-models/vietnamese_document_model_comparison.json
+models/document_type_xlmr_v3
 ```
 
-File JSON cuối cùng chứa Accuracy, Precision macro, Recall macro và F1 macro
-của hai mô hình trên cùng một tập test, nên có thể dùng trực tiếp trong báo cáo
-để giải thích lựa chọn mô hình.
-
-Sau khi bổ sung metadata OpenAlex, tập tiếng Việt có 536 mẫu, gồm 5 nhãn: bài
-báo tạp chí, luận án, báo cáo nghiên cứu, phân công giảng dạy và loại khác.
-Lần chạy kiểm tra nhanh 30 bước trên cùng 81 mẫu test cho thấy PhoBERT đạt
-Accuracy 56,79%, F1 macro 29,33%; XLM-R đạt Accuracy 37,04%, F1 macro 10,81%.
-Đây là kết quả ban đầu, chưa phải kết quả cuối cùng vì số bước huấn luyện còn
-thấp và một số nhãn vẫn ít dữ liệu. File metrics chi tiết được lưu trong
-`training/vietnamese_document_model_comparison.json`.
+Sau khi bổ sung metadata OpenAlex, tập tiếng Việt có 536 mẫu. Script huấn luyện
+có thêm oversampling để các nhãn ít mẫu không bị bỏ qua, đồng thời tăng số bước
+fine-tune PhoBERT. Kết quả cuối cùng cần đánh giá lại sau khi chạy đủ số bước;
+không dùng kết quả thử nhanh 30 bước làm kết luận chính thức.
 
 ## Chạy mô hình lần đầu trên máy mới
 
