@@ -141,11 +141,12 @@ File JSON cuối cùng chứa Accuracy, Precision macro, Recall macro và F1 mac
 của hai mô hình trên cùng một tập test, nên có thể dùng trực tiếp trong báo cáo
 để giải thích lựa chọn mô hình.
 
-Tập tiếng Việt hiện có 386 mẫu, gồm 5 nhãn: bài báo tạp chí, luận án, báo cáo
-nghiên cứu, phân công giảng dạy và loại khác. Lần chạy kiểm tra nhanh 30 bước
-cho cả hai mô hình đạt Accuracy 53,45% trên cùng 58 mẫu test; kết quả này chưa
-đủ để kết luận mô hình nào tốt hơn vì số bước huấn luyện còn thấp và dữ liệu
-tiếng Việt còn ít. File metrics chi tiết được lưu trong
+Sau khi bổ sung metadata OpenAlex, tập tiếng Việt có 536 mẫu, gồm 5 nhãn: bài
+báo tạp chí, luận án, báo cáo nghiên cứu, phân công giảng dạy và loại khác.
+Lần chạy kiểm tra nhanh 30 bước trên cùng 81 mẫu test cho thấy PhoBERT đạt
+Accuracy 56,79%, F1 macro 29,33%; XLM-R đạt Accuracy 37,04%, F1 macro 10,81%.
+Đây là kết quả ban đầu, chưa phải kết quả cuối cùng vì số bước huấn luyện còn
+thấp và một số nhãn vẫn ít dữ liệu. File metrics chi tiết được lưu trong
 `training/vietnamese_document_model_comparison.json`.
 
 ## Chạy mô hình lần đầu trên máy mới

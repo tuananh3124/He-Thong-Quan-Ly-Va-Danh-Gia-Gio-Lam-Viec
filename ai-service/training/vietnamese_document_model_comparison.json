@@ -7,25 +7,25 @@
     "TEACHING_ASSIGNMENT",
     "OTHER"
   ],
-  "test_samples": 58,
+  "test_samples": 81,
   "training_steps": 30,
   "note": "Quick CPU comparison. Increase training steps and add more Vietnamese labeled data before using this as a final scientific result.",
   "models": {
     "XLM-R": {
       "base_model": "FacebookAI/xlm-roberta-base",
       "checkpoint": "models/document_type_xlmr_vi_v1",
-      "accuracy": 0.5344827586206896,
-      "precision_macro": 0.21379310344827585,
-      "recall_macro": 0.3539473684210527,
-      "f1_macro": 0.26611111111111113
+      "accuracy": 0.37037037037037035,
+      "precision_macro": 0.07407407407407407,
+      "recall_macro": 0.2,
+      "f1_macro": 0.10810810810810811
     },
     "PhoBERT": {
       "base_model": "vinai/phobert-base",
       "checkpoint": "models/document_type_phobert_vi_v1",
-      "accuracy": 0.5344827586206896,
-      "precision_macro": 0.21379310344827585,
-      "recall_macro": 0.3539473684210527,
-      "f1_macro": 0.26611111111111113
+      "accuracy": 0.5679012345679012,
+      "precision_macro": 0.4267667292057536,
+      "recall_macro": 0.4,
+      "f1_macro": 0.29329986958982307
     }
   }
 }

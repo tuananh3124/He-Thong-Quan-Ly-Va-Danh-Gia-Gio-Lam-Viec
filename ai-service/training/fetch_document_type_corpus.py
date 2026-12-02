@@ -129,23 +129,31 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--per-label", type=int, default=250)
     parser.add_argument(
+        "--languages",
+        default=",".join(LANGUAGES),
+        help="Comma-separated OpenAlex language codes, for example vi or vi,en,ru,zh",
+    )
+    parser.add_argument(
         "--output",
         default="data/external/document_types/openalex_document_type_corpus.jsonl",
     )
     args = parser.parse_args()
+    languages = tuple(item.strip() for item in args.languages.split(",") if item.strip())
+    if not languages:
+        raise ValueError("--languages must contain at least one language code")
 
     records: list[dict] = []
     seen: set[str] = set()
     for label, types in TYPE_FILTERS.items():
-        requested_per_language = max(1, math.ceil(args.per_label / len(LANGUAGES)))
+        requested_per_language = max(1, math.ceil(args.per_label / len(languages)))
         for source_type, source_kind in types:
             candidates: list[dict] = []
             search_terms = [None]
             if label == "TEXTBOOK":
                 search_terms = ["textbook", "handbook", "manual", "coursebook", "giáo trình", "sách giáo khoa", "教材", "учебник"]
             for search_term in search_terms:
-                languages = LANGUAGES if search_term is None else (None,)
-                for language in languages:
+                query_languages = languages if search_term is None else (None,)
+                for language in query_languages:
                     page_size = requested_per_language if search_term is None else min(200, args.per_label)
                     try:
                         candidates.extend(
