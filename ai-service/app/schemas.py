@@ -49,6 +49,10 @@ class EvidenceField(BaseModel):
 
 class EvidenceAnalyzeResponse(BaseModel):
     document_type: str
+    document_label: str | None = None
+    document_confidence: float | None = Field(None, ge=0, le=1)
+    language: str | None = None
+    language_confidence: float | None = Field(None, ge=0, le=1)
     activity_type: str
     reference_table: str | None = None
     publication_item_code: str | None = None

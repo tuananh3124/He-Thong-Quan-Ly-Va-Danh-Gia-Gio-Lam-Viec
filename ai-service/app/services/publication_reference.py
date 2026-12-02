@@ -18,7 +18,7 @@ PUBLICATION_ITEMS = {
     "1.1": {
         "label": "Bài báo tại tạp chí thuộc hệ thống ISI/Scopus",
         "category": "ARTICLE",
-        "rule_code": "RESEARCH_ARTICLE_ISI_SCOPUS",
+        "rule_code": None,
     },
     "1.2": {
         "label": "Bài báo tại tạp chí ngoài ISI/Scopus công bố bằng tiếng nước ngoài",
@@ -36,7 +36,7 @@ PUBLICATION_ITEMS = {
         "rule_code": "RESEARCH_ARTICLE_VNU_SCOPUS_SECTION",
     },
     "1.5": {
-        "label": "Bài báo trong nước được tính tối đa 0,5 điểm",
+        "label": "Tạp chí khoa học chuyên ngành trong nước được Hội đồng Chức danh giáo sư tính điểm",
         "category": "ARTICLE",
         "rule_code": "RESEARCH_ARTICLE_DOMESTIC_05",
     },
@@ -61,9 +61,24 @@ PUBLICATION_ITEMS = {
         "rule_code": "RESEARCH_CONFERENCE_INTERNATIONAL_REVIEWED",
     },
     "2.3": {
-        "label": "Báo cáo khoa học tại hội nghị quốc gia có ISBN và phản biện",
+        "label": "Báo cáo tại hội thảo quốc tế viết bằng tiếng Việt, có phản biện và ISBN",
         "category": "SCIENTIFIC_REPORT",
-        "rule_code": "RESEARCH_CONFERENCE_NATIONAL_ISBN",
+        "rule_code": "RESEARCH_CONFERENCE_INTERNATIONAL_VIETNAMESE_ISBN",
+    },
+    "2.4": {
+        "label": "Báo cáo trình bày tại hội thảo từ 50 người tham dự",
+        "category": "SCIENTIFIC_REPORT",
+        "rule_code": "RESEARCH_CONFERENCE_PRESENTATION_50",
+    },
+    "2.5a": {
+        "label": "Báo cáo hội thảo trong nước từ 50 người, kỷ yếu nội bộ",
+        "category": "SCIENTIFIC_REPORT",
+        "rule_code": "RESEARCH_CONFERENCE_DOMESTIC_INTERNAL_PROCEEDINGS",
+    },
+    "2.5b": {
+        "label": "Báo cáo hội thảo trong nước từ 50 người, kỷ yếu xuất bản",
+        "category": "SCIENTIFIC_REPORT",
+        "rule_code": "RESEARCH_CONFERENCE_DOMESTIC_PUBLISHED_PROCEEDINGS",
     },
     "3.1a": {
         "label": "Sách chuyên khảo xuất bản trong nước",
@@ -94,6 +109,26 @@ PUBLICATION_ITEMS = {
         "label": "Chương trong sách chuyên khảo xuất bản ở nước ngoài",
         "category": "BOOK",
         "rule_code": "RESEARCH_BOOK_FOREIGN_CHAPTER",
+    },
+    "3.2d": {
+        "label": "Chương sách chuyên khảo xuất bản ở nước ngoài",
+        "category": "BOOK",
+        "rule_code": "RESEARCH_BOOK_FOREIGN_CHAPTER",
+    },
+    "4.1": {
+        "label": "Giải thưởng cấp quốc gia",
+        "category": "AWARD",
+        "rule_code": "RESEARCH_AWARD_NATIONAL",
+    },
+    "4.2": {
+        "label": "Giải thưởng cấp quốc tế",
+        "category": "AWARD",
+        "rule_code": "RESEARCH_AWARD_INTERNATIONAL",
+    },
+    "5": {
+        "label": "Sản phẩm chuyển giao tri thức",
+        "category": "KNOWLEDGE_TRANSFER",
+        "rule_code": "RESEARCH_KNOWLEDGE_TRANSFER_PRODUCT",
     },
 }
 
@@ -153,6 +188,7 @@ def classify_publication_item(
     )
     peer_reviewed = _has(normalized, "phan bien", "peer review", "peer-reviewed", "refereed")
     international = _has(normalized, "quoc te", "international", "foreign", "nuoc ngoai", "tieng nuoc ngoai")
+    vietnamese = _has(normalized, "tieng viet", "vietnamese", "viet nam")
     national = _has(normalized, "quoc gia", "trong nuoc", "vietnam", "viet nam", "isbn")
     article = _has(normalized, "bai bao", "tap chi", "journal", "doi", "issn", "article")
     book = _has(normalized, "sach", "book", "monograph", "textbook", "giao trinh", "chuong sach")
@@ -169,10 +205,16 @@ def classify_publication_item(
     if report:
         if indexed or _has(normalized, "bao tro", "international association", "association internationale"):
             code, confidence, reason = "2.1", 0.88, "Báo cáo có tín hiệu ISI/Scopus hoặc bảo trợ quốc tế uy tín."
-        elif national and _has(normalized, "isbn") and peer_reviewed:
-            code, confidence, reason = "2.3", 0.90, "Báo cáo có tín hiệu hội nghị quốc gia, ISBN và phản biện."
+        elif international and vietnamese and _has(normalized, "isbn") and peer_reviewed:
+            code, confidence, reason = "2.3", 0.90, "Báo cáo hội thảo quốc tế bằng tiếng Việt, có ISBN và phản biện."
         elif international and peer_reviewed:
             code, confidence, reason = "2.2", 0.88, "Báo cáo thuộc hội nghị quốc tế có phản biện ngoài ISI/Scopus."
+        elif _has(normalized, "50 nguoi", "50 attendees", "50 participants") and _has(normalized, "ky yeu noi bo", "internal proceedings"):
+            code, confidence, reason = "2.5a", 0.82, "Báo cáo hội thảo trong nước có ít nhất 50 người và kỷ yếu nội bộ."
+        elif _has(normalized, "50 nguoi", "50 attendees", "50 participants") and _has(normalized, "ky yeu", "proceedings", "isbn"):
+            code, confidence, reason = "2.5b", 0.78, "Báo cáo hội thảo có ít nhất 50 người và kỷ yếu xuất bản."
+        elif _has(normalized, "50 nguoi", "50 attendees", "50 participants"):
+            code, confidence, reason = "2.4", 0.65, "Có tín hiệu hội thảo từ 50 người tham dự nhưng chưa xác định loại kỷ yếu."
         else:
             code, confidence, reason = "2.2", 0.52, "Có dấu hiệu báo cáo hội thảo nhưng chưa đủ dữ kiện về cấp hội nghị, ISBN hoặc phản biện."
     elif book:
@@ -233,6 +275,13 @@ def classify_publication_item(
 
     item = item_from_code(code) or {}
     suggested_rule_code = item.get("rule_code")
+    if code == "1.5":
+        if _has(normalized, "0,75 diem", "0.75 diem", "ba phan tu diem"):
+            suggested_rule_code = "RESEARCH_ARTICLE_DOMESTIC_075"
+        elif _has(normalized, "1,0 diem", "1.0 diem", "1 diem", "mot diem"):
+            suggested_rule_code = "RESEARCH_ARTICLE_DOMESTIC_1"
+        else:
+            suggested_rule_code = "RESEARCH_ARTICLE_DOMESTIC_05"
     if code == "1.1":
         # Table 1 has four different hours for 1.1. A generic Scopus label is
         # not enough to choose one of them, so leave the rule empty until the

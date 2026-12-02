@@ -403,8 +403,12 @@ export const Declarations = () => {
       }
       const fields = applyEvidenceMetadata(metadata);
       const filledCount = Object.keys(fields).filter((key) => key !== 'quantity').length;
+      const modelSummary = [
+        metadata.language ? `Ngôn ngữ: ${metadata.language}` : '',
+        metadata.document_label ? `Loại tài liệu: ${metadata.document_label}` : '',
+      ].filter(Boolean).join(' · ');
       if (filledCount) {
-        toast.success(`Đã tự điền ${filledCount} trường từ PDF`);
+        toast.success(`Đã tự điền ${filledCount} trường từ PDF${modelSummary ? ` (${modelSummary})` : ''}`);
       } else {
         toast.warning('Đã đọc PDF nhưng chưa tìm thấy thông tin có thể tự điền');
       }
@@ -516,12 +520,16 @@ export const Declarations = () => {
         ? ` Mục tham chiếu: ${metadata.publication_item_code}${metadata.publication_item_label ? ` - ${metadata.publication_item_label}` : ''}.`
         : '';
       const quartile = metadata.quartile ? ` Quartile: ${metadata.quartile}.` : '';
+      const modelSummary = [
+        metadata.language ? `Ngôn ngữ: ${metadata.language}` : '',
+        metadata.document_label ? `Loại tài liệu: ${metadata.document_label}` : '',
+      ].filter(Boolean).join(' · ');
       if (metadata.quartile_status && metadata.quartile_status !== 'verified') {
         toast.warning(
           `Đã lấy metadata${metadata.issn ? ` (ISSN ${metadata.issn})` : ''}, nhưng chưa xác minh được Quartile từ cơ sở dữ liệu xếp hạng.`,
         );
       } else {
-        toast.success(`Đã tự động lấy thông tin từ liên kết bài báo.${quartile}${item}`);
+        toast.success(`Đã tự động lấy thông tin từ liên kết bài báo.${quartile}${item}${modelSummary ? ` ${modelSummary}.` : ''}`);
       }
     } catch (error) {
       const detail = axios.isAxiosError(error)
@@ -878,6 +886,9 @@ export const Declarations = () => {
                                   options={[
                                     { value: 'MAIN_AUTHOR', label: 'Tác giả chính' },
                                     { value: 'CO_AUTHOR', label: 'Đồng tác giả' },
+                                    { value: 'AUTHOR', label: 'Tác giả sách' },
+                                    { value: 'EDITOR', label: 'Chủ biên' },
+                                    { value: 'CO_EDITOR', label: 'Đồng chủ biên' },
                                   ]}
                                 />
                               </Form.Item>

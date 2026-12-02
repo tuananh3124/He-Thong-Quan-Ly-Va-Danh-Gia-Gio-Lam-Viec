@@ -41,6 +41,8 @@ class Settings(BaseSettings):
 
     # --- Evidence classifier ---
     analyzer_model_path: str | None = None
+    analyzer_document_model_path: str | None = None
+    analyzer_language_model_path: str | None = None
     analyzer_ner_model_path: str | None = None
     analyzer_use_llm: bool = False
     analyzer_llm_temperature: float = 0.0

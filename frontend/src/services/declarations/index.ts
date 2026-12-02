@@ -69,7 +69,7 @@ export type Declaration = {
 
 export type DeclarationAuthorRequest = {
   authorName: string;
-  roleType: 'MAIN_AUTHOR' | 'CO_AUTHOR';
+  roleType: 'MAIN_AUTHOR' | 'CO_AUTHOR' | 'AUTHOR' | 'EDITOR' | 'CO_EDITOR';
   allocationPercentage?: number;
 };
 
@@ -134,6 +134,8 @@ export type ConversionRule = {
   conditions?: string | null;
   academicYearId?: string | null;
   academicYear?: AcademicYear | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
 };
 
 export type ManagerSummary = {
@@ -446,5 +448,31 @@ export const useCreateConversionRule = <
   useHttp<T>({
     url: '/conversion-rules',
     method: 'post',
+    ...params,
+  });
+
+export const useUpdateConversionRule = <
+  T extends IHttpGenerics = {
+    request: Partial<{
+      code: string;
+      label: string;
+      activityType: string;
+      unit: string;
+      classificationId: string;
+      academicYearId: string;
+      hours: number;
+      minHours: number;
+      maxHours: number;
+      priority: number;
+      conditions: string;
+      effectiveFrom: string;
+      effectiveTo: string;
+    }>;
+    response: ConversionRule;
+  },
+>(id: string, params?: IHttpType<T>) =>
+  useHttp<T>({
+    url: `/conversion-rules/${id}`,
+    method: 'patch',
     ...params,
   });

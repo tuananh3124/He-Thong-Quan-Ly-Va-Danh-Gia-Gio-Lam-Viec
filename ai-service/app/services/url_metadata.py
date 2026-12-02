@@ -11,7 +11,12 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from app.services.analyzer import analyze_pdf
+from app.services.analyzer import (
+    _document_predict,
+    _language_heuristic,
+    _language_predict,
+    analyze_pdf,
+)
 from app.services.journal_ranking import extract_issn, lookup_quartile, resolve_issn_from_doi
 from app.services.publication_reference import QUARTILE_RULE_CODES, classify_publication_item
 
@@ -143,6 +148,23 @@ async def _extract_html(url: str, body: bytes) -> dict:
 
     source_name = source_name or site_name
 
+    model_text = "\n".join(
+        value
+        for value in (title, source_name, " ".join(authors), page_text[:12000])
+        if value
+    )
+    language_prediction = _language_predict(model_text)
+    language_heuristic_used = False
+    if language_prediction and language_prediction[1] < 0.70:
+        language_fallback = _language_heuristic(model_text)
+        if language_fallback and language_fallback[1] > language_prediction[1]:
+            language_prediction = language_fallback
+            language_heuristic_used = True
+    elif not language_prediction:
+        language_prediction = _language_heuristic(model_text)
+        language_heuristic_used = language_prediction is not None
+    document_prediction = _document_predict(model_text)
+
     fields_found = sum(bool(value) for value in (title, authors, doi, publication_year, source_name))
     metadata_confidence = min(0.98, 0.45 + fields_found * 0.10)
     publication = classify_publication_item(page_text, source_name, title)
@@ -157,10 +179,23 @@ async def _extract_html(url: str, body: bytes) -> dict:
     verified_quartile = ranking["quartile"] or publication.get("quartile")
     quartile_source = ranking["quartile_source"] or publication.get("quartile_source")
     ranking_warning = ranking["quartile_reason"] if ranking["quartile_status"] != "verified" else None
+    model_parts = ["url-metadata-v1"]
+    if language_prediction:
+        model_parts.append("LanguageXLMR")
+        if language_heuristic_used:
+            model_parts.append("LanguageHeuristic")
+    if document_prediction:
+        model_parts.append("DocumentTypeXLMR")
     return {
         "source_url": url,
         "content_type": "text/html",
+        # A scholarly URL is handled as a publication by the URL workflow;
+        # the model-specific document class is returned separately.
         "document_type": "PUBLICATION",
+        "document_label": document_prediction[0] if document_prediction else "JOURNAL_ARTICLE",
+        "document_confidence": round(document_prediction[1], 4) if document_prediction else None,
+        "language": language_prediction[0] if language_prediction else None,
+        "language_confidence": round(language_prediction[1], 4) if language_prediction else None,
         "activity_type": "RESEARCH",
         "reference_table": publication["reference_table"],
         "publication_item_code": publication["publication_item_code"],
@@ -182,7 +217,7 @@ async def _extract_html(url: str, body: bytes) -> dict:
         "classification": publication["publication_item_code"] or source_name,
         "confidence": round(confidence, 4),
         "needs_review": confidence < 0.70 or publication["needs_review"] or (publication["publication_item_code"] == "1.1" and ranking["quartile_status"] != "verified"),
-        "model": "url-metadata-v1",
+        "model": "+".join(model_parts),
         "warnings": (["Some metadata fields could not be verified from the page"] if fields_found < 3 else [])
         + ([ranking_warning] if ranking_warning else []),
     }

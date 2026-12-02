@@ -1,9 +1,9 @@
 """Evidence classification and metadata extraction.
 
-The default path is deterministic and works without model weights. When
-ANALYZER_MODEL_PATH points to a fine-tuned XLM-R sequence classifier, the
-classifier head is used for document classification and the deterministic
-extractors remain as a transparent fallback for metadata.
+The primary path is a task-specific XLM-R classifier plus BIO NER model. An
+OpenAI-compatible LLM is used only as a controlled fallback for low-confidence
+or incomplete predictions, and the deterministic heuristic remains the final
+fallback so the declaration flow can continue without external AI access.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import io
 import json
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from app.config import get_settings
 from app.schemas import EvidenceAnalyzeResponse, EvidenceField
@@ -98,11 +99,9 @@ def _xlmr_predict(text: str) -> tuple[str, float, str] | None:
     if not model_path:
         return None
     try:
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
         import torch
 
-        tokenizer = AutoTokenizer.from_pretrained(model_path)
-        model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        tokenizer, model = _load_sequence_model(model_path)
         inputs = tokenizer(text[:12000], return_tensors="pt", truncation=True, max_length=512)
         with torch.no_grad():
             probabilities = torch.softmax(model(**inputs).logits, dim=-1)[0]
@@ -111,6 +110,65 @@ def _xlmr_predict(text: str) -> tuple[str, float, str] | None:
         return label, float(probabilities[index]), "EvidenceXLMR"
     except Exception:
         return None
+
+
+@lru_cache(maxsize=4)
+def _load_sequence_model(model_path: str):
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model_path)
+    model = AutoModelForSequenceClassification.from_pretrained(model_path)
+    model.eval()
+    return tokenizer, model
+
+
+def _predict_sequence_model(text: str, model_path: str | None, model_name: str):
+    if not model_path or len(text.strip()) < 40:
+        return None
+    try:
+        import torch
+
+        tokenizer, model = _load_sequence_model(model_path)
+        inputs = tokenizer(text[:12000], return_tensors="pt", truncation=True, max_length=128)
+        with torch.no_grad():
+            probabilities = torch.softmax(model(**inputs).logits, dim=-1)[0]
+        index = int(torch.argmax(probabilities))
+        label = str(model.config.id2label.get(index, index))
+        return label, float(probabilities[index]), model_name
+    except Exception:
+        return None
+
+
+def _document_predict(text: str):
+    return _predict_sequence_model(
+        text,
+        get_settings().analyzer_document_model_path,
+        "DocumentTypeXLMR",
+    )
+
+
+def _language_predict(text: str):
+    return _predict_sequence_model(
+        text,
+        get_settings().analyzer_language_model_path,
+        "LanguageXLMR",
+    )
+
+
+def _language_heuristic(text: str) -> tuple[str, float, str] | None:
+    """Use script/diacritic signals when PDF extraction is too noisy for XLM-R."""
+    if not text.strip():
+        return None
+    cyrillic = len(re.findall(r"[\u0400-\u04ff]", text))
+    cjk = len(re.findall(r"[\u3400-\u9fff]", text))
+    vietnamese = len(re.findall(r"[ăâđêôơưĂÂĐÊÔƠƯàáảãạằắẳẵặèéẻẽẹìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", text))
+    if cyrillic > 8:
+        return "Russian", 0.88, "LanguageHeuristic"
+    if cjk > 8:
+        return "Chinese", 0.88, "LanguageHeuristic"
+    if vietnamese > 8:
+        return "Vietnamese", 0.84, "LanguageHeuristic"
+    return "English", 0.62, "LanguageHeuristic"
 
 
 def _xlmr_entities(text: str) -> list[tuple[str, str]]:
@@ -190,21 +248,93 @@ Nội dung minh chứng:
 def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
     pages = _pdf_pages(data)[: get_settings().max_analyze_pages]
     text = "\n".join(page.text for page in pages)
-    activity, document_type, confidence, rule = _classify(text)
+    settings = get_settings()
+    heuristic_activity, heuristic_document_type, heuristic_confidence, heuristic_rule = _classify(text)
+    activity, document_type, confidence, rule = (
+        heuristic_activity,
+        heuristic_document_type,
+        heuristic_confidence,
+        heuristic_rule,
+    )
     model_name = "heuristic-v1"
+    document_label: str | None = None
+    document_confidence: float | None = None
+    language: str | None = None
+    language_confidence: float | None = None
+    language_prediction = _language_predict(text)
+    language_heuristic_used = False
+    if language_prediction and language_prediction[1] < settings.analyzer_min_confidence:
+        language_fallback = _language_heuristic(text)
+        if language_fallback and language_fallback[1] > language_prediction[1]:
+            language_prediction = language_fallback
+            language_heuristic_used = True
+    elif not language_prediction:
+        language_prediction = _language_heuristic(text)
+        language_heuristic_used = language_prediction is not None
+    if language_prediction:
+        language, language_confidence, _ = language_prediction
+
+    document_prediction = _document_predict(text)
+    if document_prediction:
+        document_label, document_confidence, _ = document_prediction
+        activity_by_document = {
+            "JOURNAL_ARTICLE": "RESEARCH",
+            "CONFERENCE_PAPER": "RESEARCH",
+            "THESIS": "RESEARCH",
+            "TEXTBOOK": "RESEARCH",
+            "RESEARCH_REPORT": "RESEARCH",
+            "TEACHING_ASSIGNMENT": "TEACHING",
+        }
+        predicted_activity = activity_by_document.get(document_label)
+        if predicted_activity:
+            activity = predicted_activity
+            document_type = document_label
+        if document_label == "OTHER":
+            document_type = "ACTIVITY_RECORD"
+
+    xlmr_publication_code: str | None = None
     prediction = _xlmr_predict(text)
     if prediction:
-        activity, confidence, model_name = prediction
-        activity = activity.upper()
-        rule = {
-            "RESEARCH": "RESEARCH_PUBLICATION",
-            "TEACHING": "TEACHING_MATERIAL",
-            "KNOWLEDGE_TRANSFER": "KNOWLEDGE_TRANSFER",
-        }.get(activity, rule)
+        predicted_label, confidence, model_name = prediction
+        activity = predicted_label.upper()
+        if activity.startswith("PUBLICATION_"):
+            candidate_code = activity.removeprefix("PUBLICATION_").replace("_", ".")
+            if item_from_code(candidate_code):
+                xlmr_publication_code = candidate_code
+                activity = "RESEARCH"
+                rule = item_from_code(candidate_code)["rule_code"]
+        if not xlmr_publication_code:
+            rule = {
+                "RESEARCH": "RESEARCH_PUBLICATION",
+                "TEACHING": "TEACHING_MATERIAL",
+                "KNOWLEDGE_TRANSFER": "KNOWLEDGE_TRANSFER",
+            }.get(activity, rule)
+        if activity not in {"RESEARCH", "TEACHING", "KNOWLEDGE_TRANSFER", "OTHER"}:
+            activity = heuristic_activity
+            rule = heuristic_rule
         document_type = "PUBLICATION" if activity == "RESEARCH" else "ACTIVITY_RECORD"
     title, authors, doi, year, source, evidence = _extract_fields(pages, _xlmr_entities(text))
     publication = classify_publication_item(text, source, title)
-    llm_result = _llm_predict(text)
+    if xlmr_publication_code and not publication["publication_item_code"]:
+        xlmr_item = item_from_code(xlmr_publication_code)
+        if xlmr_item:
+            publication = {
+                **publication,
+                "publication_item_code": xlmr_item["publication_item_code"],
+                "publication_item_label": xlmr_item["label"],
+                "publication_category": xlmr_item["category"],
+                "suggested_rule_code": xlmr_item["rule_code"],
+                "confidence": confidence,
+                "needs_review": confidence < settings.analyzer_min_confidence,
+                "classification_reason": "Mô hình XLM-R đã dự đoán dòng trong Bảng 1.",
+            }
+    metadata_incomplete = not title or not source or (activity == "RESEARCH" and not doi)
+    use_llm_fallback = settings.analyzer_use_llm and (
+        prediction is None
+        or confidence < settings.analyzer_min_confidence
+        or metadata_incomplete
+    )
+    llm_result = _llm_predict(text) if use_llm_fallback else None
     if llm_result:
         predicted_activity = str(llm_result.get("activity_type") or activity).upper()
         if predicted_activity in {"RESEARCH", "TEACHING", "KNOWLEDGE_TRANSFER", "OTHER"}:
@@ -229,7 +359,27 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
                 "needs_review": confidence < get_settings().analyzer_min_confidence,
                 "classification_reason": "Mô hình LLM đã xác nhận dòng trong Bảng 1.",
             }
-        model_name = f"OpenAICompatible:{get_settings().openai_chat_model}"
+        model_name = (
+            f"{model_name}+OpenAICompatible:{settings.openai_chat_model}"
+            if prediction
+            else f"OpenAICompatible:{settings.openai_chat_model}"
+        )
+    elif prediction is None:
+        model_name = "heuristic-v1"
+    model_parts = []
+    if language_prediction:
+        model_parts.append("LanguageXLMR")
+        if language_heuristic_used:
+            model_parts.append("LanguageHeuristic")
+    if document_prediction:
+        model_parts.append("DocumentTypeXLMR")
+    if prediction:
+        model_parts.append("PublicationXLMR")
+    if llm_result:
+        model_parts.append(f"OpenAICompatible:{settings.openai_chat_model}")
+    if not model_parts:
+        model_parts.append("heuristic-v1")
+    model_name = "+".join(model_parts)
     if publication["publication_item_code"]:
         activity = "RESEARCH"
         document_type = "PUBLICATION"
@@ -243,6 +393,10 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
         rule = None
     return EvidenceAnalyzeResponse(
         document_type=document_type,
+        document_label=document_label,
+        document_confidence=round(document_confidence, 4) if document_confidence is not None else None,
+        language=language,
+        language_confidence=round(language_confidence, 4) if language_confidence is not None else None,
         activity_type=activity,
         reference_table=publication["reference_table"],
         publication_item_code=publication["publication_item_code"],

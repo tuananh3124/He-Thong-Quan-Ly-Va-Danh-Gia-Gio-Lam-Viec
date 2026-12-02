@@ -32,13 +32,13 @@ def test_international_reviewed_report_maps_to_table_2_2():
     assert result["suggested_rule_code"] == "RESEARCH_CONFERENCE_INTERNATIONAL_REVIEWED"
 
 
-def test_national_isbn_report_maps_to_table_2_3():
+def test_vietnamese_international_isbn_report_maps_to_table_2_3():
     result = classify_publication_item(
-        "Kỷ yếu hội nghị khoa học quốc gia ISBN có phản biện",
-        "Kỷ yếu hội nghị khoa học quốc gia",
+        "Kỷ yếu hội thảo khoa học quốc tế viết bằng tiếng Việt ISBN có phản biện",
+        "Kỷ yếu hội thảo khoa học quốc tế",
     )
     assert result["publication_item_code"] == "2.3"
-    assert result["suggested_rule_code"] == "RESEARCH_CONFERENCE_NATIONAL_ISBN"
+    assert result["suggested_rule_code"] == "RESEARCH_CONFERENCE_INTERNATIONAL_VIETNAMESE_ISBN"
 
 
 def test_domestic_article_without_point_level_requires_review():

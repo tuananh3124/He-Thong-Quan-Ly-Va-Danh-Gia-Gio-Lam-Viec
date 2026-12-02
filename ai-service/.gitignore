@@ -2,10 +2,12 @@ __pycache__/
 *.py[cod]
 .env
 data/raw/
+data/source/
 data/processed/
 models/
 outputs/
 .venv/
+.venv-ml/
 venv/
 env/
 .pytest_cache/

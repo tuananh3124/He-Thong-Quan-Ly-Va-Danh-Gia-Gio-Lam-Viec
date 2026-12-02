@@ -15,7 +15,7 @@ import {
   Upload,
   type UploadFile,
 } from 'antd';
-import { PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
+import { EditOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { ACTIVITY_TYPE } from '@projectname/shared';
 import { Page } from '@/components/ui';
 import { useGlobal, useMessage } from '@/hooks';
@@ -24,6 +24,7 @@ import {
   useConversionRules,
   useCreateAcademicYear,
   useCreateConversionRule,
+  useUpdateConversionRule,
   useCreatePublicationClassification,
   useCreatePublicationSource,
   useUpdatePublicationSource,
@@ -70,6 +71,8 @@ type RuleValues = {
   maxHours?: number;
   priority?: number;
   conditions?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
 };
 
 const SourceQuartileEditor = ({ source, onUpdated }: { source: PublicationSource; onUpdated: () => void }) => {
@@ -101,6 +104,7 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
   const [sourceForm] = Form.useForm<SourceValues>();
   const [ruleForm] = Form.useForm<RuleValues>();
   const [selectedRuleYear, setSelectedRuleYear] = useState<string | undefined>();
+  const [editingRule, setEditingRule] = useState<ConversionRule | null>(null);
   const [rankingFileList, setRankingFileList] = useState<UploadFile[]>([]);
   const [rankingUploading, setRankingUploading] = useState(false);
 
@@ -187,6 +191,49 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
       },
     },
   });
+  const updateRule = useUpdateConversionRule(editingRule?.id ?? '', {
+    showLoading: false,
+    success: {
+      message: 'Đã cập nhật luật quy đổi',
+      action: () => {
+        setEditingRule(null);
+        ruleForm.resetFields();
+        refresh();
+      },
+    },
+  });
+
+  const handleRuleSubmit = (values: RuleValues) => {
+    if (editingRule) {
+      updateRule.fetchData({ data: values });
+      return;
+    }
+    createRule.fetchData({ data: values });
+  };
+
+  const startEditingRule = (rule: ConversionRule) => {
+    setEditingRule(rule);
+    ruleForm.setFieldsValue({
+      code: rule.code ?? undefined,
+      label: rule.label ?? undefined,
+      activityType: rule.activityType,
+      unit: rule.unit ?? undefined,
+      hours: rule.hours,
+      minHours: rule.minHours ?? undefined,
+      maxHours: rule.maxHours ?? undefined,
+      priority: rule.priority ?? 0,
+      conditions: rule.conditions ?? undefined,
+      academicYearId: rule.academicYearId ?? undefined,
+      classificationId: rule.classificationId ?? undefined,
+      effectiveFrom: rule.effectiveFrom ? rule.effectiveFrom.slice(0, 10) : undefined,
+      effectiveTo: rule.effectiveTo ? rule.effectiveTo.slice(0, 10) : undefined,
+    });
+  };
+
+  const cancelEditingRule = () => {
+    setEditingRule(null);
+    ruleForm.resetFields();
+  };
 
   useEffect(() => {
     refresh();
@@ -351,11 +398,11 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
             label: 'Luật quy đổi',
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                <Card title="Thêm luật quy đổi">
+                <Card title={editingRule ? 'Sửa luật quy đổi' : 'Thêm luật quy đổi'}>
                   <Form
                     form={ruleForm}
                     layout="vertical"
-                    onFinish={(values) => createRule.fetchData({ data: values })}
+                    onFinish={handleRuleSubmit}
                   >
                     <Space wrap align="start">
                       <Form.Item name="code" label="Mã luật">
@@ -396,13 +443,27 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                           options={(classifications.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
                         />
                       </Form.Item>
+                      <Form.Item name="effectiveFrom" label="Hiệu lực từ">
+                        <Input type="date" />
+                      </Form.Item>
+                      <Form.Item name="effectiveTo" label="Hiệu lực đến">
+                        <Input type="date" />
+                      </Form.Item>
                     </Space>
                     <Form.Item name="conditions" label="Điều kiện JSON">
                       <Input.TextArea rows={2} placeholder='{"maxTotalHours":150,"capGroup":"RESEARCH_COUNCIL"}' />
                     </Form.Item>
-                    <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={createRule.loading}>
-                      Thêm luật
-                    </Button>
+                    <Space>
+                      <Button
+                        type="primary"
+                        htmlType="submit"
+                        icon={editingRule ? <EditOutlined /> : <PlusOutlined />}
+                        loading={createRule.loading || updateRule.loading}
+                      >
+                        {editingRule ? 'Lưu thay đổi' : 'Thêm luật'}
+                      </Button>
+                      {editingRule ? <Button onClick={cancelEditingRule}>Hủy sửa</Button> : null}
+                    </Space>
                   </Form>
                 </Card>
                 <Table<ConversionRule>
@@ -431,6 +492,15 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                     { title: 'Khoảng', render: (_: unknown, record) => `${record.minHours ?? '—'} – ${record.maxHours ?? '—'}` },
                     { title: 'Năm học', render: (_: unknown, record) => record.academicYear?.name ?? 'Mặc định' },
                     { title: 'Ưu tiên', dataIndex: 'priority' },
+                    {
+                      title: 'Thao tác',
+                      key: 'actions',
+                      render: (_: unknown, record) => (
+                        <Button icon={<EditOutlined />} onClick={() => startEditingRule(record)}>
+                          Sửa
+                        </Button>
+                      ),
+                    },
                   ]}
                 />
               </Space>

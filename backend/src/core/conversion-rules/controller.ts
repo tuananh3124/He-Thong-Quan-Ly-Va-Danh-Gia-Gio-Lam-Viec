@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ROLE } from '@projectname/shared';
 import { Roles } from '@/common';
 import { CreateConversionRuleDto } from './dto/create';
+import { UpdateConversionRuleDto } from './dto/update';
 import { ConversionRulesService } from './service';
 
 @Controller('conversion-rules')
@@ -25,5 +26,11 @@ export class ConversionRulesController {
   @Roles(ROLE.Admin)
   create(@Body() dto: CreateConversionRuleDto) {
     return this.conversionRulesService.create(dto);
+  }
+
+  @Patch(':id')
+  @Roles(ROLE.Admin)
+  update(@Param('id') id: string, @Body() dto: UpdateConversionRuleDto) {
+    return this.conversionRulesService.update(id, dto);
   }
 }
