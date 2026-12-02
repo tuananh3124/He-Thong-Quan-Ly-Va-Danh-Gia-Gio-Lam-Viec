@@ -5,9 +5,11 @@ Input JSONL fields: {"tokens": ["Title", ":", "..."], "ner_tags": [0, 0, 1]}
 from __future__ import annotations
 
 import argparse
+import json
+from pathlib import Path
 import numpy as np
 from datasets import load_dataset
-from seqeval.metrics import f1_score
+from seqeval.metrics import f1_score, precision_score, recall_score
 from transformers import (
     AutoModelForTokenClassification,
     AutoTokenizer,
@@ -19,7 +21,10 @@ from transformers import (
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", required=True)
+    parser.add_argument("--data", help="Legacy aggregate JSONL file")
+    parser.add_argument("--train", help="Training JSONL file")
+    parser.add_argument("--validation", help="Validation JSONL file")
+    parser.add_argument("--test", help="Test JSONL file")
     parser.add_argument("--output", required=True)
     parser.add_argument("--model", default="FacebookAI/xlm-roberta-base")
     parser.add_argument("--labels", required=True, help="Comma-separated BIO labels")
@@ -28,8 +33,17 @@ def main() -> None:
     args = parser.parse_args()
     labels = [item.strip() for item in args.labels.split(",") if item.strip()]
 
-    dataset = load_dataset("json", data_files=args.data, split="train")
-    split = dataset.train_test_split(test_size=0.2, seed=42)
+    if args.train and args.validation and args.test:
+        dataset = load_dataset(
+            "json",
+            data_files={"train": args.train, "validation": args.validation, "test": args.test},
+        )
+    elif args.data:
+        aggregate = load_dataset("json", data_files=args.data, split="train")
+        split = aggregate.train_test_split(test_size=0.2, seed=42)
+        dataset = {"train": split["train"], "validation": split["test"], "test": split["test"]}
+    else:
+        raise ValueError("Cần truyền --train --validation --test hoặc --data")
     tokenizer = AutoTokenizer.from_pretrained(args.model)
 
     def tokenize_and_align(batch):
@@ -51,7 +65,10 @@ def main() -> None:
         encoded["labels"] = aligned
         return encoded
 
-    tokenized = split.map(tokenize_and_align, batched=True, remove_columns=split["train"].column_names)
+    tokenized = {
+        name: split.map(tokenize_and_align, batched=True, remove_columns=split.column_names)
+        for name, split in dataset.items()
+    }
     model = AutoModelForTokenClassification.from_pretrained(
         args.model,
         num_labels=len(labels),
@@ -71,7 +88,11 @@ def main() -> None:
                     current_predictions.append(labels[prediction])
             true_labels.append(current_labels)
             true_predictions.append(current_predictions)
-        return {"f1": f1_score(true_labels, true_predictions)}
+        return {
+            "precision": precision_score(true_labels, true_predictions),
+            "recall": recall_score(true_labels, true_predictions),
+            "f1": f1_score(true_labels, true_predictions),
+        }
 
     trainer_args = TrainingArguments(
             output_dir=args.output,
@@ -81,6 +102,7 @@ def main() -> None:
             per_device_eval_batch_size=8,
             eval_strategy="epoch",
             save_strategy="epoch",
+            save_total_limit=1,
             load_best_model_at_end=True,
             metric_for_best_model="f1",
             report_to="none",
@@ -89,7 +111,7 @@ def main() -> None:
         model=model,
         args=trainer_args,
         train_dataset=tokenized["train"],
-        eval_dataset=tokenized["test"],
+        eval_dataset=tokenized["validation"],
         data_collator=DataCollatorForTokenClassification(tokenizer),
         compute_metrics=metrics,
     )
@@ -100,6 +122,12 @@ def main() -> None:
     trainer.train()
     trainer.save_model(args.output)
     tokenizer.save_pretrained(args.output)
+    test_metrics = trainer.evaluate(tokenized["test"], metric_key_prefix="test")
+    Path(args.output).mkdir(parents=True, exist_ok=True)
+    (Path(args.output) / "test_metrics.json").write_text(
+        json.dumps(test_metrics, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(test_metrics, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

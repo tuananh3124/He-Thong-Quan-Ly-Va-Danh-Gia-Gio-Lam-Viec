@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import random
 import unicodedata
 from pathlib import Path
 
@@ -18,21 +19,43 @@ from pypdf import PdfReader
 LABEL_IDS = {"RESEARCH": 0, "TEACHING": 1, "KNOWLEDGE_TRANSFER": 2, "OTHER": 3}
 REFERENCE_LABEL_IDS = {
     "PUBLICATION_1_1": 0,
-    "PUBLICATION_1_4": 1,
-    "PUBLICATION_1_5": 2,
-    "PUBLICATION_2_2": 3,
-    "TEACHING": 4,
-    "OTHER": 5,
+    "PUBLICATION_1_2": 1,
+    "PUBLICATION_1_3": 2,
+    "PUBLICATION_1_4": 3,
+    "PUBLICATION_1_5": 4,
+    "PUBLICATION_2_1": 5,
+    "PUBLICATION_2_2": 6,
+    "PUBLICATION_2_3": 7,
+    "PUBLICATION_2_4": 8,
+    "PUBLICATION_2_5A": 9,
+    "PUBLICATION_2_5B": 10,
+    "PUBLICATION_3_1A": 11,
+    "PUBLICATION_3_1B": 12,
+    "PUBLICATION_3_1C": 13,
+    "PUBLICATION_3_2A": 14,
+    "PUBLICATION_3_2B": 15,
+    "PUBLICATION_3_2C": 16,
+    "PUBLICATION_3_2D": 17,
+    "PUBLICATION_4_1": 18,
+    "PUBLICATION_4_2": 19,
+    "PUBLICATION_5": 20,
+    "TEACHING": 21,
+    "OTHER": 22,
 }
 RULE_TO_REFERENCE_CODE = {
     "RESEARCH_ARTICLE_ISI_SCOPUS": "1.1",
     "RESEARCH_ARTICLE_FOREIGN_OTHER": "1.2",
-    "RESEARCH_ARTICLE_VNU_SCOPUS_SECTION": "1.3",
-    "RESEARCH_ARTICLE_DOMESTIC_05": "1.4",
+    "RESEARCH_ARTICLE_INTERNATIONAL_ISSN": "1.3",
+    "RESEARCH_ARTICLE_VNU_SCOPUS_SECTION": "1.4",
+    "RESEARCH_ARTICLE_DOMESTIC_05": "1.5",
+    "RESEARCH_ARTICLE_DOMESTIC_075": "1.5",
     "RESEARCH_ARTICLE_DOMESTIC_1": "1.5",
     "RESEARCH_CONFERENCE_ISI_SCOPUS": "2.1",
     "RESEARCH_CONFERENCE_INTERNATIONAL_REVIEWED": "2.2",
-    "RESEARCH_CONFERENCE_NATIONAL_ISBN": "2.3",
+    "RESEARCH_CONFERENCE_INTERNATIONAL_VIETNAMESE_ISBN": "2.3",
+    "RESEARCH_CONFERENCE_PRESENTATION_50": "2.4",
+    "RESEARCH_CONFERENCE_DOMESTIC_INTERNAL_PROCEEDINGS": "2.5a",
+    "RESEARCH_CONFERENCE_DOMESTIC_PUBLISHED_PROCEEDINGS": "2.5b",
 }
 NER_LABELS = [
     "O",
@@ -195,10 +218,67 @@ def reference_label(record: dict) -> tuple[str, int]:
     return label, REFERENCE_LABEL_IDS[label]
 
 
+def split_records(records: list[dict], seed: int = 42) -> dict[str, list[dict]]:
+    """Create deterministic 70/15/15 splits while keeping rare labels in train.
+
+    The project dataset is small, so a strict stratified split would remove
+    singleton labels from the training set. Rare labels are therefore kept in
+    train and only labels with at least three examples contribute to
+    validation/test. The requested proportions are rounded to 11/2/3 for the
+    current 16-record dataset.
+    """
+    rng = random.Random(seed)
+    shuffled = list(records)
+    rng.shuffle(shuffled)
+    total = len(shuffled)
+    target_train = max(1, round(total * 0.70))
+    target_validation = max(1, round(total * 0.15))
+    target_test = total - target_train - target_validation
+
+    by_label: dict[str, list[dict]] = {}
+    for record in shuffled:
+        by_label.setdefault(record["reference_label"], []).append(record)
+
+    train: list[dict] = []
+    validation: list[dict] = []
+    test: list[dict] = []
+    for group in by_label.values():
+        rng.shuffle(group)
+        if len(group) >= 3 and len(validation) < target_validation:
+            validation.append(group.pop())
+        if len(group) >= 3 and len(test) < target_test:
+            test.append(group.pop())
+        train.extend(group)
+
+    # Fill any remaining validation/test slots from the largest train groups.
+    for destination, target in ((validation, target_validation), (test, target_test)):
+        while len(destination) < target:
+            candidates = [record for record in train if train.count(record) == 1]
+            if not candidates:
+                break
+            candidate = max(candidates, key=lambda item: sum(
+                item["reference_label"] == other["reference_label"] for other in train
+            ))
+            train.remove(candidate)
+            destination.append(candidate)
+
+    rng.shuffle(train)
+    rng.shuffle(validation)
+    rng.shuffle(test)
+    return {"train": train, "validation": validation, "test": test}
+
+
+def write_jsonl(path: Path, records: list[dict]) -> None:
+    with path.open("w", encoding="utf-8") as stream:
+        for record in records:
+            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--input", type=Path, default=Path("data/source"))
+    parser.add_argument("--output", type=Path, default=Path("data/processed"))
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     records: list[dict] = []
@@ -213,20 +293,37 @@ def main() -> None:
         label, label_id = reference_label(record)
         record["reference_label"] = label
         record["reference_label_id"] = label_id
-    with (args.output / "evidence_classification.jsonl").open("w", encoding="utf-8") as stream:
-        for record in records:
-            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
-    with (args.output / "evidence_ner.jsonl").open("w", encoding="utf-8") as stream:
-        for record in records:
-            stream.write(json.dumps(token_ner_record(record), ensure_ascii=False) + "\n")
+        record["document_text"] = record["text"]
+        record["label"] = label
+
+    splits = split_records(records, seed=args.seed)
+    for split_name, split_records_list in splits.items():
+        write_jsonl(args.output / f"evidence_classification_{split_name}.jsonl", split_records_list)
+        write_jsonl(
+            args.output / f"evidence_ner_{split_name}.jsonl",
+            [token_ner_record(record) for record in split_records_list],
+        )
+
+    # Keep the original aggregate files for compatibility with earlier scripts.
+    write_jsonl(args.output / "evidence_classification.jsonl", records)
+    write_jsonl(args.output / "evidence_ner.jsonl", [token_ner_record(record) for record in records])
     summary = {
-        "records": len(records), "labels": {label: sum(item["label"] == label for item in records) for label in LABEL_IDS},
+        "records": len(records), "labels": {
+            label: sum(item["label_id"] == label_id for item in records)
+            for label, label_id in LABEL_IDS.items()
+        },
         "needs_ocr": sum(item["needs_ocr"] for item in records),
         "label_ids": LABEL_IDS, "reference_label_ids": REFERENCE_LABEL_IDS, "ner_labels": NER_LABELS,
         "source_root": str(args.input), "generated_from": [item["source_file"] for item in records],
+        "split_seed": args.seed,
+        "split_counts": {name: len(items) for name, items in splits.items()},
+        "split_labels": {
+            name: {label: sum(item["reference_label"] == label for item in items) for label in REFERENCE_LABEL_IDS}
+            for name, items in splits.items()
+        },
     }
     (args.output / "manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    print(json.dumps(summary, ensure_ascii=True, indent=2))
 
 
 if __name__ == "__main__":

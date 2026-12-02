@@ -7,6 +7,7 @@ type RuleConditions = {
   capGroup?: string;
   maxTotalHours?: number;
   minimumHours?: number;
+  requiresManualApproval?: boolean;
 };
 
 const readConditions = (value: string | null): RuleConditions => {
@@ -81,6 +82,11 @@ export class DeclarationRuleEngineService {
     }
 
     const conditions = readConditions(rule.conditions);
+    if (conditions.requiresManualApproval) {
+      throw new BadRequestException(
+        `Luật ${rule.code ?? rule.id.toString()} chưa có định mức chính thức; quản trị viên cần cập nhật trước khi tính giờ.`,
+      );
+    }
     const minimumHours = rule.minHours ?? conditions.minimumHours;
     const maximumHours = rule.maxHours;
 
@@ -157,7 +163,45 @@ export class DeclarationRuleEngineService {
       }
       percentages = declaration.authors.map((author) => (author.allocationPercentage ?? 0) / 100);
     } else {
-      percentages = declaration.authors.map((author) => ruleByRole.get(author.roleType));
+      // Phụ lục II phân bổ theo nhóm: 60% cho tác giả chính/tác giả liên hệ,
+      // 40% cho các đồng tác giả; phần 40% phải được chia đều giữa các đồng tác giả.
+      // Không thể gán 40% cho từng đồng tác giả rồi chuẩn hóa lại vì cách đó làm
+      // thay đổi tỷ lệ của nhóm khi có từ hai đồng tác giả trở lên.
+      if (declaration.authors.length === 1) {
+        percentages = [1];
+      } else {
+        const grouped = new Map<string, number[]>();
+        declaration.authors.forEach((author, index) => {
+          const indexes = grouped.get(author.roleType) ?? [];
+          indexes.push(index);
+          grouped.set(author.roleType, indexes);
+        });
+
+        const configuredGroups = [...grouped.entries()].filter(([roleType]) => ruleByRole.has(roleType));
+        const configuredTotal = configuredGroups.reduce(
+          (sum, [roleType]) => sum + (ruleByRole.get(roleType) ?? 0),
+          0,
+        );
+        if (!configuredGroups.length || configuredTotal <= 0) {
+          percentages = declaration.authors.map(() => 1 / declaration.authors.length);
+        } else {
+          percentages = declaration.authors.map(() => undefined);
+          for (const [roleType, indexes] of configuredGroups) {
+            const groupShare = (ruleByRole.get(roleType) ?? 0) / configuredTotal;
+            const sharePerAuthor = groupShare / indexes.length;
+            for (const index of indexes) percentages[index] = sharePerAuthor;
+          }
+
+          const unknownIndexes = declaration.authors
+            .map((_, index) => index)
+            .filter((index) => percentages[index] === undefined);
+          if (unknownIndexes.length) {
+            const assigned = percentages.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+            const remaining = Math.max(0, 1 - assigned) / unknownIndexes.length;
+            for (const index of unknownIndexes) percentages[index] = remaining;
+          }
+        }
+      }
     }
 
     if (!percentages.length || percentages.every((value) => value === undefined)) {

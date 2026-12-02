@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/common';
 import { CreateConversionRuleDto } from './dto/create';
+import { UpdateConversionRuleDto } from './dto/update';
 
 const idOf = (value: string | undefined, field: string) => {
   if (value === undefined) return undefined;
@@ -55,6 +56,35 @@ export class ConversionRulesService {
         effectiveFrom: dto.effectiveFrom ? new Date(dto.effectiveFrom) : undefined,
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : undefined,
       },
+      include: { classification: true, academicYear: true },
+    });
+
+    return serialize(rule);
+  }
+
+  async update(idValue: string, dto: UpdateConversionRuleDto) {
+    const id = idOf(idValue, 'id');
+    const existing = await this.prisma.conversion_rules.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Conversion rule not found');
+
+    const data: Record<string, unknown> = {};
+    if (dto.code !== undefined) data.code = dto.code;
+    if (dto.label !== undefined) data.label = dto.label;
+    if (dto.activityType !== undefined) data.activityType = dto.activityType;
+    if (dto.unit !== undefined) data.unit = dto.unit;
+    if (dto.hours !== undefined) data.hours = dto.hours;
+    if (dto.minHours !== undefined) data.minHours = dto.minHours;
+    if (dto.maxHours !== undefined) data.maxHours = dto.maxHours;
+    if (dto.priority !== undefined) data.priority = dto.priority;
+    if (dto.conditions !== undefined) data.conditions = dto.conditions;
+    if (dto.classificationId !== undefined) data.classificationId = idOf(dto.classificationId, 'classificationId');
+    if (dto.academicYearId !== undefined) data.academicYearId = idOf(dto.academicYearId, 'academicYearId');
+    if (dto.effectiveFrom !== undefined) data.effectiveFrom = new Date(dto.effectiveFrom);
+    if (dto.effectiveTo !== undefined) data.effectiveTo = new Date(dto.effectiveTo);
+
+    const rule = await this.prisma.conversion_rules.update({
+      where: { id },
+      data,
       include: { classification: true, academicYear: true },
     });
 

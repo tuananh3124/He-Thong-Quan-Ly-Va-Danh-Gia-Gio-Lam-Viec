@@ -828,16 +828,170 @@ async function main() {
     else await prisma.conversion_rules.create({ data });
   }
 
+  // Bộ quy tắc theo hai dự thảo ngày 16/10/2026, áp dụng cho năm học 2026-2027.
+  // Giữ lại bộ 2025-2026 để không làm thay đổi các bản kê khai lịch sử.
+  const policyAcademicYear = await prisma.academic_years.upsert({
+    where: { name: '2026-2027' },
+    update: { isActive: true },
+    create: {
+      name: '2026-2027',
+      startDate: new Date('2026-09-01T00:00:00.000Z'),
+      endDate: new Date('2027-08-31T23:59:59.000Z'),
+      isActive: true,
+    },
+  });
+
+  await prisma.academic_years.updateMany({
+    where: { id: { not: policyAcademicYear.id } },
+    data: { isActive: false },
+  });
+
+  const policyNorms = [
+    // Nghiên cứu viên: tổng 1.920 giờ hành chính/năm.
+    { academicTitle: 'NCV hạng III', degree: 'ThS', teachingHoursNorm: 90, researchHoursNorm: 900, totalHoursNorm: 1920 },
+    { academicTitle: 'NCV hạng III', degree: 'TS', teachingHoursNorm: 300, researchHoursNorm: 1000, totalHoursNorm: 1920 },
+    { academicTitle: 'NCV hạng II', degree: 'TS', teachingHoursNorm: 330, researchHoursNorm: 1100, totalHoursNorm: 1920 },
+    { academicTitle: 'NVC hạng III', degree: 'TS', teachingHoursNorm: 300, researchHoursNorm: 1000, totalHoursNorm: 1920 },
+    { academicTitle: 'NVC hạng II', degree: 'PGS', teachingHoursNorm: 330, researchHoursNorm: 1100, totalHoursNorm: 1920 },
+    { academicTitle: 'NC hạng I', degree: 'TS', teachingHoursNorm: 360, researchHoursNorm: 1200, totalHoursNorm: 1920 },
+    // Giảng viên: tổng 1.760 giờ hành chính/năm học.
+    { academicTitle: 'GV hạng III', degree: 'ThS', teachingHoursNorm: 810, researchHoursNorm: 800, totalHoursNorm: 1760 },
+    { academicTitle: 'GV hạng III', degree: 'TS', teachingHoursNorm: 810, researchHoursNorm: 850, totalHoursNorm: 1760 },
+    { academicTitle: 'GVC hạng II', degree: 'ThS', teachingHoursNorm: 810, researchHoursNorm: 850, totalHoursNorm: 1760 },
+    { academicTitle: 'GVC hạng II', degree: 'TS', teachingHoursNorm: 810, researchHoursNorm: 850, totalHoursNorm: 1760 },
+    { academicTitle: 'GVCC hạng 1', degree: 'TS', teachingHoursNorm: 810, researchHoursNorm: 900, totalHoursNorm: 1760 },
+    { academicTitle: 'GVCC hạng 1', degree: 'PGS', teachingHoursNorm: 810, researchHoursNorm: 900, totalHoursNorm: 1760 },
+    { academicTitle: 'GVCC hạng 1', degree: 'GS', teachingHoursNorm: 810, researchHoursNorm: 900, totalHoursNorm: 1760 },
+    // Tài khoản có đồng thời hai nhóm vai trò dùng định mức giảng viên làm tổng nền.
+    { academicTitle: 'Giảng viên kiêm nghiên cứu viên', degree: 'TS', teachingHoursNorm: 810, researchHoursNorm: 850, totalHoursNorm: 1760 },
+  ];
+
+  for (const norm of policyNorms) {
+    const existing = await prisma.working_hour_norms.findFirst({
+      where: { academicYearId: policyAcademicYear.id, academicTitle: norm.academicTitle, degree: norm.degree },
+    });
+    if (existing) {
+      await prisma.working_hour_norms.update({ where: { id: existing.id }, data: norm });
+    } else {
+      await prisma.working_hour_norms.create({ data: { ...norm, academicYearId: policyAcademicYear.id } });
+    }
+  }
+
+  const policyRules: RuleSeed[] = [
+    // Hai dự thảo dẫn chi tiết quy đổi giờ dạy về Quy chế chi tiêu nội bộ;
+    // giữ các mã hoạt động giảng dạy hiện hành để file phân công vẫn tính được
+    // trong năm học mới, đồng thời ghi rõ nguồn cần đối chiếu khi quản trị viên
+    // cập nhật Quy chế chi tiêu nội bộ chính thức.
+    ...rules
+      .filter((item) => item.activityType === ACTIVITY_TYPE.TEACHING)
+      .map((item) => ({
+        ...item,
+        conditions: item.conditions ?? JSON.stringify({ source: 'Quy chế chi tiêu nội bộ/Phụ lục hướng dẫn giảng dạy' }),
+      })),
+    ...(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((quartile) =>
+      rule(
+        `RESEARCH_ARTICLE_WOS_SCOPUS_${quartile}`,
+        `Bài báo tạp chí WoS/Scopus ${quartile}`,
+        ACTIVITY_TYPE.RESEARCH,
+        'bài báo',
+        { Q1: 1200, Q2: 1100, Q3: 900, Q4: 800 }[quartile],
+        { maxHours: { Q1: 1200, Q2: 1100, Q3: 900, Q4: 800 }[quartile], priority: 30, conditions: JSON.stringify({ referenceItem: '1.1', quartile }) },
+      ),
+    ),
+    rule('RESEARCH_ARTICLE_FOREIGN_OTHER', 'Tạp chí quốc tế uy tín ngoài WoS/Scopus', ACTIVITY_TYPE.RESEARCH, 'bài báo', 650, { maxHours: 650, conditions: JSON.stringify({ referenceItem: '1.2' }) }),
+    rule('RESEARCH_ARTICLE_INTERNATIONAL_ISSN', 'Tạp chí quốc tế có ISSN khác', ACTIVITY_TYPE.RESEARCH, 'bài báo', 700, { maxHours: 700, conditions: JSON.stringify({ referenceItem: '1.3', requiresIssn: true }) }),
+    rule('RESEARCH_ARTICLE_VNU_SCOPUS_SECTION', 'Chuyên san tạp chí ĐHQGHN đạt chuẩn Scopus', ACTIVITY_TYPE.RESEARCH, 'bài báo', 500, { maxHours: 500, conditions: JSON.stringify({ referenceItem: '1.4' }) }),
+    rule('RESEARCH_ARTICLE_DOMESTIC_05', 'Tạp chí trong nước tối đa 0,5 điểm', ACTIVITY_TYPE.RESEARCH, 'bài báo', 300, { maxHours: 300, conditions: JSON.stringify({ referenceItem: '1.5', scoreCap: 0.5 }) }),
+    rule('RESEARCH_ARTICLE_DOMESTIC_075', 'Tạp chí trong nước tối đa 0,75 điểm', ACTIVITY_TYPE.RESEARCH, 'bài báo', 450, { maxHours: 450, conditions: JSON.stringify({ referenceItem: '1.5', scoreCap: 0.75 }) }),
+    rule('RESEARCH_ARTICLE_DOMESTIC_1', 'Tạp chí trong nước tối đa 1 điểm', ACTIVITY_TYPE.RESEARCH, 'bài báo', 600, { maxHours: 600, conditions: JSON.stringify({ referenceItem: '1.5', scoreCap: 1 }) }),
+
+    rule('RESEARCH_CONFERENCE_ISI_SCOPUS', 'Báo cáo toàn văn hội nghị quốc tế WoS/Scopus hoặc được tổ chức quốc tế uy tín bảo trợ', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 900, { maxHours: 900, conditions: JSON.stringify({ referenceItem: '2.1' }) }),
+    rule('RESEARCH_CONFERENCE_INTERNATIONAL_REVIEWED', 'Báo cáo hội nghị quốc tế bằng tiếng nước ngoài, có phản biện và ISBN', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 500, { maxHours: 500, conditions: JSON.stringify({ referenceItem: '2.2', language: 'foreign', reviewed: true, isbn: true }) }),
+    rule('RESEARCH_CONFERENCE_INTERNATIONAL_VIETNAMESE_ISBN', 'Báo cáo hội thảo quốc tế bằng tiếng Việt, có phản biện và ISBN', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 400, { maxHours: 400, conditions: JSON.stringify({ referenceItem: '2.3', language: 'vi', reviewed: true, isbn: true }) }),
+    rule('RESEARCH_CONFERENCE_PRESENTATION_50', 'Báo cáo trình bày tại hội thảo từ 50 người tham dự', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 250, { maxHours: 250, conditions: JSON.stringify({ referenceItem: '2.4', minimumAttendees: 50 }) }),
+    rule('RESEARCH_CONFERENCE_DOMESTIC_INTERNAL_PROCEEDINGS', 'Báo cáo hội thảo trong nước từ 50 người, kỷ yếu nội bộ', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 40, { maxHours: 40, conditions: JSON.stringify({ referenceItem: '2.5', minimumAttendees: 50, proceedings: 'internal' }) }),
+    rule('RESEARCH_CONFERENCE_DOMESTIC_PUBLISHED_PROCEEDINGS', 'Báo cáo hội thảo trong nước từ 50 người, kỷ yếu xuất bản', ACTIVITY_TYPE.RESEARCH, 'báo cáo', 70, { maxHours: 70, conditions: JSON.stringify({ referenceItem: '2.5', minimumAttendees: 50, proceedings: 'published' }) }),
+
+    // Dự thảo chưa ghi số giờ cho sách chuyên khảo trong nước; không tự áp số cũ.
+    rule('RESEARCH_BOOK_DOMESTIC_MONOGRAPH', 'Sách chuyên khảo trong nước - chờ Hội đồng xác nhận định mức', ACTIVITY_TYPE.RESEARCH, 'sách', 0, { conditions: JSON.stringify({ referenceItem: '3.1.a', requiresManualApproval: true, note: 'Dự thảo chưa nêu số giờ quy đổi' }) }),
+    rule('RESEARCH_BOOK_DOMESTIC_REFERENCE', 'Sách tham khảo trong nước', ACTIVITY_TYPE.RESEARCH, 'sách', 700, { maxHours: 700, conditions: JSON.stringify({ referenceItem: '3.1.b' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_MONOGRAPH_A', 'Sách chuyên khảo nước ngoài - nhóm A', ACTIVITY_TYPE.RESEARCH, 'sách', 2700, { maxHours: 2700, conditions: JSON.stringify({ referenceItem: '3.2.a', group: 'A' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_MONOGRAPH_B', 'Sách chuyên khảo nước ngoài - nhóm B', ACTIVITY_TYPE.RESEARCH, 'sách', 2400, { maxHours: 2400, conditions: JSON.stringify({ referenceItem: '3.2.a', group: 'B' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_MONOGRAPH_C', 'Sách chuyên khảo nước ngoài - nhóm C', ACTIVITY_TYPE.RESEARCH, 'sách', 2100, { maxHours: 2100, conditions: JSON.stringify({ referenceItem: '3.2.a', group: 'C' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_REFERENCE', 'Sách tham khảo bằng tiếng nước ngoài', ACTIVITY_TYPE.RESEARCH, 'sách', 1800, { maxHours: 1800, conditions: JSON.stringify({ referenceItem: '3.2.b' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_CHAPTER_A', 'Chương sách chuyên khảo nước ngoài - nhóm A', ACTIVITY_TYPE.RESEARCH, 'chương sách', 1200, { maxHours: 1200, conditions: JSON.stringify({ referenceItem: '3.2.c', group: 'A' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_CHAPTER_B', 'Chương sách chuyên khảo nước ngoài - nhóm B', ACTIVITY_TYPE.RESEARCH, 'chương sách', 1100, { maxHours: 1100, conditions: JSON.stringify({ referenceItem: '3.2.c', group: 'B' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_CHAPTER_C', 'Chương sách chuyên khảo nước ngoài - nhóm C', ACTIVITY_TYPE.RESEARCH, 'chương sách', 900, { maxHours: 900, conditions: JSON.stringify({ referenceItem: '3.2.c', group: 'C' }) }),
+    rule('RESEARCH_BOOK_FOREIGN_CHAPTER', 'Chương sách chuyên khảo nước ngoài', ACTIVITY_TYPE.RESEARCH, 'chương sách', 800, { maxHours: 800, conditions: JSON.stringify({ referenceItem: '3.2.d' }) }),
+
+    rule('RESEARCH_AWARD_NATIONAL', 'Giải thưởng cấp quốc gia', ACTIVITY_TYPE.RESEARCH, 'giải thưởng', 600, { maxHours: 600, conditions: JSON.stringify({ referenceItem: '4.1' }) }),
+    rule('RESEARCH_AWARD_INTERNATIONAL', 'Giải thưởng cấp quốc tế', ACTIVITY_TYPE.RESEARCH, 'giải thưởng', 750, { maxHours: 750, conditions: JSON.stringify({ referenceItem: '4.2' }) }),
+    rule('RESEARCH_KNOWLEDGE_TRANSFER_PRODUCT', 'Sản phẩm chuyển giao tri thức', ACTIVITY_TYPE.RESEARCH, 'sản phẩm', 600, { maxHours: 600, conditions: JSON.stringify({ referenceItem: '5' }) }),
+
+    ...([
+      ['INTERNATIONAL', 'Đề tài, dự án quốc tế', 1200, 600, 300, 300, '1.1'],
+      ['STATE', 'Đề tài, dự án cấp Nhà nước hoặc tương đương', 1000, 500, 250, 250, '1.2'],
+      ['MINISTRY', 'Đề tài, dự án cấp Bộ/ĐHQGHN/cấp tỉnh', 800, 400, 200, 200, '1.3'],
+      ['INSTITUTE', 'Đề tài, dự án cấp Viện hoặc tương đương', 300, 150, 75, 75, '1.4'],
+    ] as const).flatMap(([key, label, total, lead, secretary, member, referenceItem]) => [
+      rule(`RESEARCH_PROJECT_${key}_LEAD`, `${label} - chủ nhiệm`, ACTIVITY_TYPE.RESEARCH, 'đề tài/năm', lead, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'LEAD', totalHours: total }) }),
+      rule(`RESEARCH_PROJECT_${key}_SECRETARY`, `${label} - thư ký khoa học`, ACTIVITY_TYPE.RESEARCH, 'đề tài/năm', secretary, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'SECRETARY', totalHours: total }) }),
+      rule(`RESEARCH_PROJECT_${key}_MEMBER`, `${label} - thành viên`, ACTIVITY_TYPE.RESEARCH, 'đề tài/năm', member, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'MEMBER', totalHours: total }) }),
+    ]),
+
+    ...([
+      ['2000_PLUS', 'Từ 2.000 triệu đồng trở lên', 1500, 800, 350, 350, '2.1'],
+      ['1000_TO_2000', 'Từ 1.000 đến dưới 2.000 triệu đồng', 1000, 600, 200, 200, '2.2'],
+      ['500_TO_1000', 'Từ 500 đến dưới 1.000 triệu đồng', 800, 500, 150, 150, '2.3'],
+      ['100_TO_500', 'Từ 100 đến dưới 500 triệu đồng', 700, 400, 150, 150, '2.4'],
+      ['UNDER_100', 'Dưới 100 triệu đồng', 200, 100, 50, 50, '2.5'],
+    ] as const).flatMap(([key, label, total, lead, secretary, member, referenceItem]) => [
+      rule(`RESEARCH_TRANSFER_${key}_LEAD`, `Hợp tác/chuyển giao ${label} - chủ trì`, ACTIVITY_TYPE.RESEARCH, 'hợp đồng/năm', lead, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'LEAD', totalHours: total }) }),
+      rule(`RESEARCH_TRANSFER_${key}_SECRETARY`, `Hợp tác/chuyển giao ${label} - thư ký khoa học`, ACTIVITY_TYPE.RESEARCH, 'hợp đồng/năm', secretary, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'SECRETARY', totalHours: total }) }),
+      rule(`RESEARCH_TRANSFER_${key}_MEMBER`, `Hợp tác/chuyển giao ${label} - thành viên`, ACTIVITY_TYPE.RESEARCH, 'hợp đồng/năm', member, { conditions: JSON.stringify({ referenceItem: `TABLE_2.${referenceItem}`, allocationRole: 'MEMBER', totalHours: total }) }),
+    ]),
+  ];
+
+  for (const item of policyRules) {
+    const existing = await prisma.conversion_rules.findFirst({
+      where: {
+        code: item.code,
+        activityType: item.activityType,
+        academicYearId: policyAcademicYear.id,
+        classificationId: item.classificationId ?? null,
+      },
+    });
+    const data = {
+      code: item.code,
+      label: item.label,
+      activityType: item.activityType,
+      unit: item.unit,
+      minHours: item.minHours,
+      maxHours: item.maxHours,
+      classificationId: item.classificationId,
+      academicYearId: policyAcademicYear.id,
+      hours: item.hours,
+      priority: item.priority ?? 0,
+      conditions: item.conditions,
+    };
+    if (existing) await prisma.conversion_rules.update({ where: { id: existing.id }, data });
+    else await prisma.conversion_rules.create({ data });
+  }
+
   const allocationRules = [
-    { roleType: 'MAIN_AUTHOR', percentage: 50, description: 'Tác giả chính' },
-    { roleType: 'CO_AUTHOR', percentage: 25, description: 'Đồng tác giả' },
+    { roleType: 'MAIN_AUTHOR', percentage: 60, description: 'Nhóm tác giả chính/tác giả liên hệ' },
+    { roleType: 'CO_AUTHOR', percentage: 40, description: 'Nhóm đồng tác giả, chia đều phần 40%' },
+    { roleType: 'AUTHOR', percentage: 100, description: 'Tác giả sách' },
+    { roleType: 'EDITOR', percentage: 50, description: 'Chủ biên/đồng chủ biên' },
+    { roleType: 'CO_EDITOR', percentage: 50, description: 'Nhóm đồng chủ biên, chia đều phần 50%' },
   ];
 
   for (const allocationRule of allocationRules) {
     const exists = await prisma.author_allocation_rules.findFirst({
       where: { roleType: allocationRule.roleType },
     });
-    if (!exists) await prisma.author_allocation_rules.create({ data: allocationRule });
+    if (exists) await prisma.author_allocation_rules.update({ where: { id: exists.id }, data: allocationRule });
+    else await prisma.author_allocation_rules.create({ data: allocationRule });
   }
 
   console.log('Successfully init');
