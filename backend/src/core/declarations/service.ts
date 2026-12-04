@@ -1004,6 +1004,25 @@ export class DeclarationsService {
       },
     });
 
+    await this.prisma.notifications.create({
+      data: {
+        userId: declaration.userId,
+        declarationId: declaration.id,
+        type:
+          dto.decision === DECLARATION_STATUS.APPROVED
+            ? 'DECLARATION_APPROVED'
+            : 'DECLARATION_REJECTED',
+        title:
+          dto.decision === DECLARATION_STATUS.APPROVED
+            ? 'Bản kê khai đã được duyệt'
+            : 'Bản kê khai bị từ chối',
+        message:
+          dto.decision === DECLARATION_STATUS.APPROVED
+            ? `“${declaration.name}” đã được quản lý phê duyệt.`
+            : `“${declaration.name}” bị từ chối${dto.reason?.trim() ? `: ${dto.reason.trim()}` : '.'}`,
+      },
+    });
+
     return serialize(updated);
   }
 

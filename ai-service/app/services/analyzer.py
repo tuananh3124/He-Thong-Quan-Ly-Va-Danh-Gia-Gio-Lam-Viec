@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import base64
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -34,6 +35,53 @@ def _pdf_pages(data: bytes) -> list[PageText]:
 
     reader = PdfReader(io.BytesIO(data))
     return [PageText(index + 1, page.extract_text() or "") for index, page in enumerate(reader.pages)]
+
+
+def _ocr_pdf(data: bytes) -> dict | None:
+    '''OCR image-only PDF pages through the configured vision model.'''
+    settings = get_settings()
+    if not settings.analyzer_ocr_enabled or not settings.analyzer_use_llm:
+        return None
+    if not settings.openai_api_key or settings.openai_api_key == 'not-configured':
+        return None
+    try:
+        import fitz
+
+        document = fitz.open(stream=data, filetype='pdf')
+        scale = max(1.0, min(settings.analyzer_ocr_dpi, 220) / 72)
+        images: list[dict] = []
+        for index, page in enumerate(document):
+            if index >= settings.analyzer_ocr_max_pages:
+                break
+            pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            image = base64.b64encode(pixmap.tobytes('jpeg', jpg_quality=75)).decode('ascii')
+            images.append({
+                'type': 'image_url',
+                'image_url': {'url': f'data:image/jpeg;base64,{image}', 'detail': 'low'},
+            })
+        if not images:
+            return None
+
+        prompt = '''
+Read the text in these scanned academic-document images. Return only one JSON object.
+Include these keys: text, title, authors, doi, issn, source_name, publication_year.
+Do not guess. Use null or an empty array when a field is not readable.
+'''.strip()
+        response = get_client().chat.completions.create(
+            model=settings.analyzer_ocr_model,
+            messages=[{'role': 'user', 'content': [{'type': 'text', 'text': prompt}, *images]}],
+            temperature=0,
+            max_tokens=1800,
+        )
+        content = (response.choices[0].message.content or '').strip()
+        content = re.sub(r'^```(?:json)?\s*|\s*```$', '', content, flags=re.I)
+        start, end = content.find('{'), content.rfind('}')
+        if start < 0 or end <= start:
+            return None
+        result = json.loads(content[start : end + 1])
+        return result if isinstance(result, dict) else None
+    except Exception:
+        return None
 
 
 def _first_match(pattern: str, text: str) -> str | None:
@@ -263,6 +311,13 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
     pages = _pdf_pages(data)[: get_settings().max_analyze_pages]
     text = "\n".join(page.text for page in pages)
     settings = get_settings()
+    ocr_result = None
+    if len(text.strip()) < 80:
+        ocr_result = _ocr_pdf(data)
+        ocr_text = str((ocr_result or {}).get('text') or '').strip()
+        if ocr_text:
+            pages = [PageText(1, ocr_text)]
+            text = ocr_text
     heuristic_activity, heuristic_document_type, heuristic_confidence, heuristic_rule = _classify(text)
     activity, document_type, confidence, rule = (
         heuristic_activity,
@@ -329,6 +384,13 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
             rule = heuristic_rule
         document_type = "PUBLICATION" if activity == "RESEARCH" else "ACTIVITY_RECORD"
     title, authors, doi, year, source, evidence = _extract_fields(pages, _xlmr_entities(text))
+    if ocr_result:
+        title = title or ocr_result.get('title')
+        authors = authors or [str(item).strip() for item in ocr_result.get('authors', []) if str(item).strip()]
+        doi = doi or ocr_result.get('doi')
+        year = year or ocr_result.get('publication_year')
+        source = source or ocr_result.get('source_name')
+    issn = ocr_result.get('issn') if ocr_result else None
     publication = classify_publication_item(text, source, title)
     if xlmr_publication_code and not publication["publication_item_code"]:
         xlmr_item = item_from_code(xlmr_publication_code)
@@ -388,6 +450,8 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
             model_parts.append("LanguageHeuristic")
     if document_model:
         model_parts.append(document_model)
+    if ocr_result:
+        model_parts.append('OpenAICompatibleVisionOCR')
     if prediction:
         model_parts.append("PublicationXLMR")
     if llm_result:
@@ -427,6 +491,7 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
         doi=doi,
         publication_year=year,
         source_name=source,
+        issn=issn,
         classification=source,
         confidence=round(confidence, 4),
         needs_review=confidence < get_settings().analyzer_min_confidence or publication["needs_review"],

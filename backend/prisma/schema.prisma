@@ -38,6 +38,7 @@ model users {
   declarationAuthors   declaration_authors[]
   reviewedDeclarations declarations[]          @relation("DeclarationReviewer")
   passwordResetTokens  password_reset_tokens[]
+  notifications        notifications[]
 }
 
 model password_reset_tokens {
@@ -164,6 +165,7 @@ model declarations {
   appliedRuleId        BigInt?
   appliedRule          conversion_rules?     @relation("AppliedConversionRule", fields: [appliedRuleId], references: [id])
   appliedRuleSnapshot  Json?
+  notifications        notifications[]
 
   @@index([userId, academicYearId, status])
 }
@@ -178,4 +180,20 @@ model declaration_authors {
   roleType             String
   allocatedHours       Float?
   allocationPercentage Float?
+}
+
+model notifications {
+  id            BigInt        @id @default(autoincrement())
+  userId        BigInt
+  user           users        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  declarationId BigInt?
+  declaration   declarations? @relation(fields: [declarationId], references: [id], onDelete: SetNull)
+  type          String
+  title         String
+  message       String
+  isRead        Boolean       @default(false)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, isRead, createdAt])
+  @@index([declarationId])
 }
