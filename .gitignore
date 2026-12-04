@@ -36,3 +36,7 @@ generated
 
 # local evidence uploads
 backend/uploads
+
+# local ERD preview files
+/So_do_CSDL_cap_nhat.png
+/scripts/render_erd.py

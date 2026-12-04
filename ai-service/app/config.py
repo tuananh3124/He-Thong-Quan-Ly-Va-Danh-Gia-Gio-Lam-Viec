@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     analyzer_use_llm: bool = False
     analyzer_llm_temperature: float = 0.0
     analyzer_min_confidence: float = 0.70
+    analyzer_ocr_enabled: bool = True
+    analyzer_ocr_max_pages: int = 6
+    analyzer_ocr_dpi: int = 144
+    analyzer_ocr_model: str = "gpt-4o-mini"
     max_analyze_pages: int = 30
 
     # --- Journal ranking / Quartile lookup ---
