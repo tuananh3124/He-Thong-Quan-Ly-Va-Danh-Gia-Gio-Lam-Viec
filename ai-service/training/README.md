@@ -35,7 +35,7 @@ Q1–Q4 của mục 1.1 được quyết định sau khi ISSN được đối ch
 1. Nhận diện ngôn ngữ: `Vietnamese`, `English`, `Russian`, `Chinese` bằng checkpoint `LanguageXLMR`.
 2. Phân loại loại tài liệu: `JOURNAL_ARTICLE`, `CONFERENCE_PAPER`, `THESIS`, `TEXTBOOK`, `RESEARCH_REPORT`, `TEACHING_ASSIGNMENT`, `OTHER` bằng checkpoint `DocumentTypeXLMR`.
 3. Đối chiếu mã quy đổi: model publication cũ + ISSN/Q/SCImago + luật nghiệp vụ để xác định `PUBLICATION_*`.
-4. Trích xuất trường: BIO tags như `B-TITLE`, `I-TITLE`, `B-AUTHOR`, `B-DOI`, `B-YEAR`, `B-SOURCE`.
+4. Trích xuất trường: BIO tags như `B-TITLE`, `B-AUTHOR`, `B-DOI`, `B-ISSN`, `B-JOURNAL`, `B-YEAR`.
 
 Ví dụ huấn luyện:
 
@@ -54,12 +54,29 @@ python training/train_xlmr.py `
   --label-field reference_label_id
 
 python training/train_ner.py `
-  --train data/processed/evidence_ner_train.jsonl `
-  --validation data/processed/evidence_ner_validation.jsonl `
-  --test data/processed/evidence_ner_test.jsonl `
+  --train data/processed/evidence_ner/train.jsonl `
+  --validation data/processed/evidence_ner/validation.jsonl `
+  --test data/processed/evidence_ner/test.jsonl `
   --output models/evidence-xlmr-ner `
-  --labels O,B-TITLE,I-TITLE,B-AUTHOR,I-AUTHOR,B-DOI,I-DOI,B-YEAR,I-YEAR,B-SOURCE,I-SOURCE
+  --labels O,B-TITLE,I-TITLE,B-AUTHOR,I-AUTHOR,B-DOI,I-DOI,B-ISSN,I-ISSN,B-YEAR,I-YEAR,B-JOURNAL,I-JOURNAL `
+  --max-length 256 --max-steps 120 --batch-size 8 --class-weighted
 ```
+
+Để tạo bộ NER lớn hơn từ 400 bản ghi metadata OpenAlex đã lưu trong dự án,
+chạy trước:
+
+```powershell
+python training/prepare_ner_dataset.py
+```
+
+Bộ này có nhãn BIO cho tiêu đề, tác giả, DOI, ISSN, tạp chí và năm; Abstract
+được giữ trong dữ liệu để mô phỏng tài liệu bài báo thực tế. Khi đưa vào mô hình,
+độ dài được giới hạn bằng `--max-length`; phần vượt quá giới hạn cần được xử lý
+theo cửa sổ trượt khi đánh giá tài liệu dài. Lệnh trên dùng weighted loss để giảm
+thiên lệch về nhãn O. Sau khi fine-tune tiếp từ checkpoint, mô hình duy nhất
+`models/evidence-xlmr-ner` đạt Precision 97,44%, Recall 99,13% và F1 98,28%
+trên 60 mẫu OpenAlex có Abstract. Đây là benchmark metadata-derived, chưa phải
+kết quả đánh giá cuối cùng trên PDF/DOCX được con người gán nhãn.
 
 Sau khi fine-tune, đặt `ANALYZER_MODEL_PATH=models/evidence-xlmr-cls`,
 `ANALYZER_DOCUMENT_MODEL_PATH=models/document_type_xlmr_v3`,
@@ -74,6 +91,19 @@ và trả `model=heuristic-v1`.
 Hai lệnh huấn luyện đều đánh giá trên tập `test` và ghi các chỉ số vào
 `test_metrics.json`. Với phân loại, báo cáo Accuracy, Precision macro, Recall
 macro và F1 macro. Với NER, báo cáo Precision, Recall và F1 ở mức thực thể.
+
+Để kiểm tra khả năng tổng quát hóa trên tài liệu thật, chạy:
+
+```powershell
+python training/evaluate_real_ner.py
+```
+
+Lần kiểm tra hiện tại dùng 3 PDF bài báo thật trong thư mục dữ liệu người dùng,
+với metadata được kiểm tra thủ công từ minh chứng dự án. Mô hình đạt Precision
+21,74%, Recall 38,46% và F1 27,78% trên tập chẩn đoán nhỏ này. Khoảng cách lớn
+so với benchmark OpenAlex cho thấy mô hình chưa thể coi là đã đạt 70% trên PDF
+thực tế; cần bổ sung thêm PDF/DOCX được gán nhãn thủ công và huấn luyện theo
+bố cục tài liệu thật.
 
 ## Chạy tạm bằng API LLM
 

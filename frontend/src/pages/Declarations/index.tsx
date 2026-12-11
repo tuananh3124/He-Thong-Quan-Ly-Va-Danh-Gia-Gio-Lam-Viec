@@ -129,7 +129,6 @@ export const Declarations = () => {
   });
   const watchedActivityType = Form.useWatch('activityType', form);
   const watchedSourceId = Form.useWatch('sourceId', form);
-  const watchedUrl = Form.useWatch('url', form);
   const selectedSource = (sources.data ?? []).find((item) => item.id === watchedSourceId);
   const selectedAcademicYear =
     academicYears.data?.find((year) => year.id === selectedYearId) ??
@@ -143,9 +142,6 @@ export const Declarations = () => {
   const teachingConversionRules = (conversionRules.data ?? []).filter(
     (rule) => rule.activityType === ACTIVITY_TYPE.TEACHING,
   );
-  const fixedPublicationQuantity =
-    watchedActivityType === ACTIVITY_TYPE.RESEARCH &&
-    (Boolean(watchedUrl?.trim()) || evidenceFileList.length > 0);
   const visibleActivityOptions =
     user?.staffCategory === STAFF_CATEGORY.Researcher
       ? activityOptions.filter((item) => item.value === ACTIVITY_TYPE.RESEARCH)
@@ -312,6 +308,8 @@ export const Declarations = () => {
   };
 
   const handleSave = async (values: CreateDeclarationRequest) => {
+    // Số lượng không còn nhập trên giao diện kê khai; mỗi bản kê khai mới mặc định là một đơn vị.
+    values = { ...values, quantity: values.quantity ?? 1 };
     if (
       values.activityType === ACTIVITY_TYPE.RESEARCH &&
       !values.authors?.some((author) => personNameMatches(user?.name, author.authorName))
@@ -869,25 +867,8 @@ export const Declarations = () => {
                 }))}
               />
             </Form.Item>
-            <Form.Item
-              name="quantity"
-              label="Số lượng"
-              rules={[{ required: true, message: 'Nhập số lượng' }]}
-              extra={
-                fixedPublicationQuantity
-                  ? 'Ấn phẩm khoa học từ link/PDF luôn có số lượng cố định là 1.'
-                  : availableConversionRules.length
-                    ? 'Giờ quy đổi = định mức của rule × số lượng.'
-                    : 'Chưa có rule cho loại hoạt động này.'
-              }
-            >
-              <InputNumber
-                min={fixedPublicationQuantity ? 1 : 0.01}
-                max={fixedPublicationQuantity ? 1 : undefined}
-                precision={fixedPublicationQuantity ? 0 : 2}
-                disabled={fixedPublicationQuantity}
-                style={{ width: '100%' }}
-              />
+            <Form.Item name="quantity" hidden initialValue={1}>
+              <InputNumber />
             </Form.Item>
             <Form.Item name="name" label="Tên hoạt động / bài nghiên cứu">
               <Input placeholder="Tự động lấy từ URL nếu để trống" />

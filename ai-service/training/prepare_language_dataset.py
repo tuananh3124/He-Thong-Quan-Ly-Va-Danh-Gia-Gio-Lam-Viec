@@ -10,6 +10,7 @@ from datasets import load_from_disk
 
 
 LANGUAGES = ("Vietnamese", "English", "Russian", "Chinese")
+SOURCE_URL = "https://huggingface.co/datasets/minhleduc/multilang-classify-dataset-02"
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -59,6 +60,7 @@ def main() -> None:
                 "labels": list(LANGUAGES),
                 "counts": counts,
                 "source": str(Path(args.input)),
+                "source_url": SOURCE_URL,
                 "note": "Balanced subset for four-language XLM-R fine-tuning.",
             },
             ensure_ascii=False,
