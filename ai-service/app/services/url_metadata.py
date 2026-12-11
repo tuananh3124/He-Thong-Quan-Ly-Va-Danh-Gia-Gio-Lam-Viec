@@ -7,7 +7,7 @@ import json
 import re
 import socket
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
@@ -19,6 +19,9 @@ from app.services.analyzer import (
 )
 from app.services.journal_ranking import extract_issn, lookup_quartile, resolve_issn_from_doi
 from app.services.publication_reference import QUARTILE_RULE_CODES, classify_publication_item
+
+
+DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+\b", re.I)
 
 
 class _MetadataParser(HTMLParser):
@@ -73,6 +76,22 @@ def _years(value: str | None) -> int | None:
         return None
     match = re.search(r"\b((?:19|20)\d{2})\b", value)
     return int(match.group(1)) if match else None
+
+
+def _doi_from_url(value: str) -> str | None:
+    match = DOI_RE.search(value)
+    return match.group(0).rstrip(".,;)").strip() if match else None
+
+
+def _crossref_year(message: dict) -> int | None:
+    for key in ("published-print", "published-online", "published", "issued", "created"):
+        date_parts = message.get(key, {}).get("date-parts") if isinstance(message.get(key), dict) else None
+        if date_parts and date_parts[0] and date_parts[0][0]:
+            try:
+                return int(date_parts[0][0])
+            except (TypeError, ValueError):
+                continue
+    return None
 
 
 def _json_ld_values(parser: _MetadataParser) -> dict:
@@ -247,8 +266,120 @@ async def _enrich_pdf_ranking(result: dict) -> dict:
     return result
 
 
+async def _fetch_crossref_metadata(source_url: str, doi: str) -> dict:
+    """Read DOI metadata without depending on a publisher's HTML page.
+
+    Publisher pages commonly block automated requests or render metadata only
+    in JavaScript. Crossref is the canonical DOI registry, so it is a stable
+    fallback (and the preferred path for DOI links).
+    """
+    async with httpx.AsyncClient(
+        timeout=12.0,
+        follow_redirects=True,
+        headers={"User-Agent": "AcademicEvidence/1.0 (mailto:academic-evidence@example.org)"},
+    ) as client:
+        response = await client.get(f"https://api.crossref.org/works/{quote(doi, safe='')}")
+        response.raise_for_status()
+        message = response.json().get("message", {})
+
+    title = next((item.strip() for item in message.get("title", []) if isinstance(item, str) and item.strip()), None)
+    authors = []
+    for author in message.get("author", []) or []:
+        if not isinstance(author, dict):
+            continue
+        name = " ".join(
+            part.strip()
+            for part in (author.get("given"), author.get("family"))
+            if isinstance(part, str) and part.strip()
+        )
+        if name:
+            authors.append(name)
+    source_name = next(
+        (item.strip() for item in message.get("container-title", []) if isinstance(item, str) and item.strip()),
+        None,
+    )
+    publication_year = _crossref_year(message)
+    issn = extract_issn(*(message.get("ISSN") or []))
+
+    model_text = "\n".join(value for value in (title, source_name, " ".join(authors)) if value)
+    language_prediction = _language_predict(model_text) or _language_heuristic(model_text)
+    document_prediction = _document_predict_for_language(
+        model_text,
+        language_prediction[0] if language_prediction else None,
+    )
+
+    publication = classify_publication_item(
+        f"{title or ''} {source_name or ''} DOI {doi} journal article",
+        source_name,
+        title,
+    )
+    ranking = await lookup_quartile(issn, publication_year)
+    if ranking["quartile"] and publication["publication_category"] == "ARTICLE":
+        publication = classify_publication_item(
+            f"{title or ''} {source_name or ''} Scopus {ranking['quartile']}",
+            source_name,
+            title,
+        )
+
+    fields_found = sum(bool(value) for value in (title, authors, doi, publication_year, source_name))
+    metadata_confidence = min(0.98, 0.50 + fields_found * 0.10)
+    confidence = min(metadata_confidence, publication["confidence"])
+    verified_quartile = ranking["quartile"] or publication.get("quartile")
+    quartile_source = ranking["quartile_source"] or publication.get("quartile_source")
+    ranking_warning = ranking["quartile_reason"] if ranking["quartile_status"] != "verified" else None
+    model_parts = ["crossref-metadata-v1"]
+    if language_prediction:
+        model_parts.append("LanguageXLMR")
+    if document_prediction:
+        model_parts.append("DocumentTypeXLMR")
+
+    return {
+        "source_url": source_url,
+        "content_type": "application/vnd.crossref+json",
+        "document_type": "PUBLICATION",
+        "document_label": document_prediction[0] if document_prediction else "JOURNAL_ARTICLE",
+        "document_confidence": round(document_prediction[1], 4) if document_prediction else None,
+        "document_model": document_prediction[2] if document_prediction else None,
+        "language": language_prediction[0] if language_prediction else None,
+        "language_confidence": round(language_prediction[1], 4) if language_prediction else None,
+        "activity_type": "RESEARCH",
+        "reference_table": publication["reference_table"],
+        "publication_item_code": publication["publication_item_code"],
+        "publication_item_label": publication["publication_item_label"],
+        "publication_category": publication["publication_category"],
+        "classification_reason": publication["classification_reason"],
+        "suggested_rule_code": publication["suggested_rule_code"],
+        "issn": ranking["issn"] or issn,
+        "quartile": verified_quartile,
+        "quartile_source": quartile_source,
+        "quartile_year": ranking["quartile_year"],
+        "quartile_provider": ranking["quartile_source"],
+        "quartile_status": ranking["quartile_status"],
+        "title": title,
+        "authors": authors,
+        "doi": message.get("DOI") or doi,
+        "publication_year": publication_year,
+        "source_name": source_name,
+        "classification": publication["publication_item_code"] or source_name,
+        "confidence": round(confidence, 4),
+        "needs_review": confidence < 0.70
+        or publication["needs_review"]
+        or (publication["publication_item_code"] == "1.1" and ranking["quartile_status"] != "verified"),
+        "model": "+".join(model_parts),
+        "warnings": (["Metadata được lấy từ Crossref theo DOI."] if fields_found < 5 else [])
+        + ([ranking_warning] if ranking_warning else []),
+    }
+
+
 async def fetch_url_metadata(url: str) -> dict:
     current = _safe_public_url(url)
+    doi = _doi_from_url(current)
+    if doi:
+        try:
+            return await _fetch_crossref_metadata(current, doi)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            # Fall back to the publisher page when Crossref has no record.
+            pass
     headers = {"User-Agent": "EvidenceMetadataBot/1.0 (+academic-evidence)"}
     async with httpx.AsyncClient(timeout=20.0, follow_redirects=False, headers=headers) as client:
         for _ in range(4):

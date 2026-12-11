@@ -121,25 +121,30 @@ def _extract_fields(pages: list[PageText], entities: list[tuple[str, str]] | Non
     years = [int(value) for value in _YEAR.findall(text)]
     year = next((value for value in years if 1950 <= value <= 2100), None)
     source = _first_match(r"^(?:journal|tạp chí|conference|hội thảo|venue)\s*[:：]\s*(.+)$", text)
+    issn_match = re.search(r"\b(?:e-?issn|issn)\s*[:：]?\s*([0-9]{4}-?[0-9]{3}[0-9Xx])\b", text, re.I)
+    issn = issn_match.group(1) if issn_match else None
     authors_line = _first_match(r"^(?:authors?|tác giả)\s*[:：]\s*(.+)$", text)
     authors = [item.strip() for item in re.split(r"[,;]|\band\b|\bvà\b", authors_line or "") if item.strip()]
     for label, value in entities or []:
         if "TITLE" in label and not title:
             title = value
         elif "AUTHOR" in label:
-            authors.append(value)
+            if value not in authors:
+                authors.append(value)
         elif "DOI" in label and not doi:
             doi = value
         elif "YEAR" in label and not year and value.isdigit():
             year = int(value)
-        elif "SOURCE" in label and not source:
+        elif "ISSN" in label and not issn:
+            issn = value
+        elif ("JOURNAL" in label or "SOURCE" in label) and not source:
             source = value
     evidence: list[EvidenceField] = []
     for page in pages:
         for field, value in (("title", title), ("doi", doi), ("source_name", source)):
             if value and value.lower() in page.text.lower():
                 evidence.append(EvidenceField(page=page.page, field=field, text=value))
-    return title, authors, doi, year, source, evidence
+    return title, authors, doi, issn, year, source, evidence
 
 
 def _xlmr_predict(text: str) -> tuple[str, float, str] | None:
@@ -248,18 +253,54 @@ def _xlmr_entities(text: str) -> list[tuple[str, str]]:
             max_length=512, return_offsets_mapping=True,
         )
         offsets = encoded.pop("offset_mapping")[0].tolist()
+        word_ids = encoded.word_ids(batch_index=0)
         with torch.no_grad():
-            labels = torch.argmax(model(**encoded).logits, dim=-1)[0].tolist()
-        entities: list[tuple[str, str]] = []
-        for label_id, (start, end) in zip(labels, offsets):
+            probabilities = torch.softmax(model(**encoded).logits[0], dim=-1)
+
+        # XLM-R tokenizes one visible word into several subwords. Aggregate
+        # probabilities at word level before decoding BIO tags; otherwise the
+        # API can return fragments such as "Indi", "geno", "us" separately.
+        words: dict[int, dict[str, object]] = {}
+        for token_index, word_id in enumerate(word_ids):
+            if word_id is None:
+                continue
+            start, end = offsets[token_index]
             if end <= start:
                 continue
+            item = words.setdefault(word_id, {"start": start, "end": end, "scores": []})
+            item["start"] = min(int(item["start"]), start)
+            item["end"] = max(int(item["end"]), end)
+            item["scores"].append(probabilities[token_index])
+
+        header_words = {"title", "tiêu đề", "tên bài", "authors", "author", "tác giả", "doi", "issn", "e-issn", "journal", "tạp chí", "year", "năm"}
+        entities: list[tuple[str, str]] = []
+        current_kind: str | None = None
+        current_parts: list[str] = []
+
+        def flush() -> None:
+            if current_kind and current_parts:
+                entities.append((current_kind, " ".join(current_parts)))
+
+        for word in words.values():
+            start, end = int(word["start"]), int(word["end"])
+            scores = torch.stack(word["scores"])
+            label_id = int(torch.argmax(scores.mean(dim=0)))
             label = str(model.config.id2label.get(label_id, "O"))
             if label == "O":
                 continue
             value = text[start:end].strip()
-            if value:
-                entities.append((label, value))
+            if not value:
+                continue
+            if value.rstrip(":：").strip().lower() in header_words:
+                continue
+            kind = label.removeprefix("B-").removeprefix("I-")
+            if label.startswith("B-") or current_kind != kind:
+                flush()
+                current_kind = kind
+                current_parts = [value]
+            else:
+                current_parts.append(value)
+        flush()
         return entities
     except Exception:
         return []
@@ -383,14 +424,14 @@ def analyze_pdf(data: bytes) -> EvidenceAnalyzeResponse:
             activity = heuristic_activity
             rule = heuristic_rule
         document_type = "PUBLICATION" if activity == "RESEARCH" else "ACTIVITY_RECORD"
-    title, authors, doi, year, source, evidence = _extract_fields(pages, _xlmr_entities(text))
+    title, authors, doi, issn, year, source, evidence = _extract_fields(pages, _xlmr_entities(text))
     if ocr_result:
         title = title or ocr_result.get('title')
         authors = authors or [str(item).strip() for item in ocr_result.get('authors', []) if str(item).strip()]
         doi = doi or ocr_result.get('doi')
         year = year or ocr_result.get('publication_year')
         source = source or ocr_result.get('source_name')
-    issn = ocr_result.get('issn') if ocr_result else None
+    issn = issn or (ocr_result.get('issn') if ocr_result else None)
     publication = classify_publication_item(text, source, title)
     if xlmr_publication_code and not publication["publication_item_code"]:
         xlmr_item = item_from_code(xlmr_publication_code)

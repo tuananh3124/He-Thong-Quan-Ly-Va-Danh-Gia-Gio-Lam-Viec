@@ -62,8 +62,9 @@ NER_LABELS = [
     "B-TITLE", "I-TITLE",
     "B-AUTHOR", "I-AUTHOR",
     "B-DOI", "I-DOI",
+    "B-ISSN", "I-ISSN",
     "B-YEAR", "I-YEAR",
-    "B-SOURCE", "I-SOURCE",
+    "B-JOURNAL", "I-JOURNAL",
 ]
 NER_IDS = {label: index for index, label in enumerate(NER_LABELS)}
 
@@ -194,8 +195,23 @@ def token_ner_record(record: dict) -> dict:
     offsets = [(match.start(), match.end()) for match in re.finditer(r"\S+", text)]
     labels = ["O"] * len(tokens)
     metadata = record.get("metadata", {})
-    for field, tag in (("title", "TITLE"), ("doi", "DOI"), ("publication_year", "YEAR"), ("source_name", "SOURCE")):
-        value = str(metadata.get(field) or "").strip()
+    fields = [("title", "TITLE")]
+    authors = metadata.get("authors") or []
+    if isinstance(authors, str):
+        authors = [authors]
+    fields.extend(("__author__", "AUTHOR") for _ in authors)
+    fields.extend([
+        ("doi", "DOI"),
+        ("issn", "ISSN"),
+        ("publication_year", "YEAR"),
+        ("source_name", "JOURNAL"),
+    ])
+    author_index = 0
+    for field, tag in fields:
+        value = authors[author_index] if field == "__author__" else metadata.get(field)
+        if field == "__author__":
+            author_index += 1
+        value = str(value or "").strip()
         if not value:
             continue
         start = text.lower().find(value.lower())

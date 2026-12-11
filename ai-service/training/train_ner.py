@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
+import torch
 from datasets import load_dataset
 from seqeval.metrics import f1_score, precision_score, recall_score
 from transformers import (
@@ -30,6 +31,11 @@ def main() -> None:
     parser.add_argument("--labels", required=True, help="Comma-separated BIO labels")
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--max-steps", type=int, default=-1)
+    parser.add_argument("--epochs", type=float, default=4.0)
+    parser.add_argument("--class-weighted", action="store_true")
+    parser.add_argument("--learning-rate", type=float, default=3e-5)
+    parser.add_argument("--warmup-ratio", type=float, default=0.1)
+    parser.add_argument("--batch-size", type=int, default=8)
     args = parser.parse_args()
     labels = [item.strip() for item in args.labels.split(",") if item.strip()]
 
@@ -76,6 +82,23 @@ def main() -> None:
         label2id={label: index for index, label in enumerate(labels)},
     )
 
+    class_weights = None
+    if args.class_weighted:
+        counts = np.zeros(len(labels), dtype=np.float64)
+        for row in tokenized["train"]:
+            for label_id in row["labels"]:
+                if label_id != -100:
+                    counts[label_id] += 1
+        # Down-weight the dominant O class and use a bounded inverse-square-root
+        # weight for entity labels. This improves recall without letting rare BIO
+        # labels dominate the whole loss.
+        safe = np.maximum(counts, 1.0)
+        weights = 1.0 / np.sqrt(safe)
+        weights = weights / weights.mean()
+        weights[0] = min(weights[0], 0.25)
+        weights = np.clip(weights, 0.25, 5.0)
+        class_weights = torch.tensor(weights, dtype=torch.float32)
+
     def metrics(eval_prediction):
         logits, target = eval_prediction
         predicted = np.argmax(logits, axis=-1)
@@ -94,17 +117,31 @@ def main() -> None:
             "f1": f1_score(true_labels, true_predictions),
         }
 
+    class WeightedTokenTrainer(Trainer):
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+            labels_tensor = inputs.pop("labels")
+            outputs = model(**inputs)
+            loss_fct = torch.nn.CrossEntropyLoss(
+                weight=class_weights.to(outputs.logits.device) if class_weights is not None else None,
+                ignore_index=-100,
+            )
+            loss = loss_fct(outputs.logits.view(-1, model.config.num_labels), labels_tensor.view(-1))
+            return (loss, outputs) if return_outputs else loss
+
     trainer_args = TrainingArguments(
             output_dir=args.output,
-            num_train_epochs=4,
+            num_train_epochs=args.epochs,
             max_steps=args.max_steps,
-            per_device_train_batch_size=8,
-            per_device_eval_batch_size=8,
+            per_device_train_batch_size=args.batch_size,
+            per_device_eval_batch_size=args.batch_size,
             eval_strategy="epoch",
             save_strategy="epoch",
             save_total_limit=1,
             load_best_model_at_end=True,
             metric_for_best_model="f1",
+            learning_rate=args.learning_rate,
+            warmup_ratio=args.warmup_ratio,
+            weight_decay=0.01,
             report_to="none",
         )
     trainer_kwargs = dict(
@@ -116,9 +153,9 @@ def main() -> None:
         compute_metrics=metrics,
     )
     try:
-        trainer = Trainer(processing_class=tokenizer, **trainer_kwargs)
+        trainer = WeightedTokenTrainer(processing_class=tokenizer, **trainer_kwargs)
     except TypeError:
-        trainer = Trainer(tokenizer=tokenizer, **trainer_kwargs)
+        trainer = WeightedTokenTrainer(tokenizer=tokenizer, **trainer_kwargs)
     trainer.train()
     trainer.save_model(args.output)
     tokenizer.save_pretrained(args.output)
