@@ -29,7 +29,7 @@ export const adminRoutes: IRouteType[] = [
     handle: {
       role: ['Admin'],
       menu: {
-        label: 'Dashboard',
+        label: 'Tổng quan',
         icon: <Gauge size={18} />,
       },
     },
@@ -41,7 +41,7 @@ export const adminRoutes: IRouteType[] = [
     handle: {
       role: ['Admin'],
       menu: {
-        label: 'Người dùng & phân quyền',
+        label: 'Quản lý người dùng',
         icon: <Users size={18} />,
       },
     },

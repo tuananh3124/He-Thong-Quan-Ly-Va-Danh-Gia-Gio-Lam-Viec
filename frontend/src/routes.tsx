@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
-import { Dashboard, Declarations, ForgotPassword, HelpCenter, Login, ManagerDashboard, ManagerTeachingAssignments, ResetPassword, Settings as SettingPage } from '@/pages';
+import { ChangePassword, Dashboard, Declarations, ForgotPassword, Login, ManagerDashboard, ManagerTeachingAssignments, ResetPassword, Settings as SettingPage } from '@/pages';
 import type { IRouteType } from '@/types';
-import { ClipboardCheck, ClipboardList, HelpCircle, LayoutDashboard, Settings } from 'lucide-react';
+import { ClipboardCheck, ClipboardList, KeyRound, LayoutDashboard, Settings, UserRound } from 'lucide-react';
 import { ROLE } from '@projectname/shared';
 
 const NotFound = () => {
@@ -120,22 +120,22 @@ export const routes: IRouteType[] = [
         handle: {
           menu: {
             label: 'Hồ sơ cá nhân',
+            icon: <UserRound size={18} />,
+          },
+        },
+      },
+      {
+        id: 'password',
+        path: 'password',
+        element: <ChangePassword />,
+        handle: {
+          menu: {
+            label: 'Đổi mật khẩu',
+            icon: <KeyRound size={18} />,
           },
         },
       },
     ],
-  },
-  {
-    id: 'help',
-    path: 'help',
-    element: <HelpCenter />,
-    handle: {
-      menu: {
-        label: 'Hướng dẫn sử dụng',
-        icon: <HelpCircle size={18} />,
-        position: 'BOTTOM',
-      },
-    },
   },
   {
     id: 'not-found',

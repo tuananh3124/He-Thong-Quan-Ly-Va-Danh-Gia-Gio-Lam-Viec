@@ -90,4 +90,18 @@ export class ConversionRulesService {
 
     return serialize(rule);
   }
+
+  async remove(idValue: string) {
+    const id = idOf(idValue, 'id');
+    const existing = await this.prisma.conversion_rules.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Conversion rule not found');
+
+    const usedCount = await this.prisma.declarations.count({ where: { appliedRuleId: id } });
+    if (usedCount > 0) {
+      throw new BadRequestException('Cannot delete conversion rule used by declarations');
+    }
+
+    await this.prisma.conversion_rules.delete({ where: { id } });
+    return { id: idValue, deleted: true };
+  }
 }

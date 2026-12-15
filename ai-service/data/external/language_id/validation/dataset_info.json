@@ -1,0 +1,85 @@
+{
+  "builder_name": "parquet",
+  "citation": "",
+  "config_name": "default",
+  "dataset_name": "multilang-classify-dataset-02",
+  "dataset_size": 28187279,
+  "description": "",
+  "download_size": 20360216,
+  "features": {
+    "Language": {
+      "names": [
+        "Arabic",
+        "Bulgarian",
+        "Chinese",
+        "Danish",
+        "Dutch",
+        "English",
+        "Estonian",
+        "French",
+        "German",
+        "Greek",
+        "Hindi",
+        "Indonesian",
+        "Italian",
+        "Japanese",
+        "Kannada",
+        "Korean",
+        "Latin",
+        "Malayalam",
+        "Modern Greek",
+        "Persian",
+        "Polish",
+        "Portugeese",
+        "Portugese",
+        "Portuguese",
+        "Pushto",
+        "Romanian",
+        "Russian",
+        "Spanish",
+        "Swahili",
+        "Swedish",
+        "Sweedish",
+        "Tamil",
+        "Thai",
+        "Turkish",
+        "Urdu",
+        "Vietnamese"
+      ],
+      "_type": "ClassLabel"
+    },
+    "Text": {
+      "dtype": "large_string",
+      "_type": "Value"
+    }
+  },
+  "homepage": "",
+  "license": "",
+  "size_in_bytes": 48547495,
+  "splits": {
+    "train": {
+      "name": "train",
+      "num_bytes": 19742995,
+      "num_examples": 83358,
+      "dataset_name": "multilang-classify-dataset-02"
+    },
+    "validation": {
+      "name": "validation",
+      "num_bytes": 4243476,
+      "num_examples": 17862,
+      "dataset_name": "multilang-classify-dataset-02"
+    },
+    "test": {
+      "name": "test",
+      "num_bytes": 4200808,
+      "num_examples": 17863,
+      "dataset_name": "multilang-classify-dataset-02"
+    }
+  },
+  "version": {
+    "version_str": "0.0.0",
+    "major": 0,
+    "minor": 0,
+    "patch": 0
+  }
+}

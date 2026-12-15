@@ -3,9 +3,8 @@ import { useLogin } from '@/services';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, useGlobal, useMobile } from '@/hooks';
 import type { ILoginRequestType } from '@projectname/shared';
-import logo from '@/assets/logo/logo.svg';
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 export const Login = () => {
   const navigate = useNavigate();
@@ -40,14 +39,11 @@ export const Login = () => {
   return (
     <Card
       variant="borderless"
-      style={{ width: mobile ? '100%' : 420, boxShadow: '0 18px 50px rgba(23, 105, 170, .12)' }}
+      className="auth-card"
+      style={{ width: mobile ? '100%' : 420 }}
     >
-      <Flex vertical align="center" gap="small" style={{ marginBottom: 28 }}>
-        <img src={logo} alt="Giờ chuẩn" style={{ width: 56, height: 56 }} />
-        <Title level={2} style={{ margin: 0, textAlign: 'center' }}>
-          Hệ thống quản lý giờ làm việc tiêu chuẩn
-        </Title>
-        <Text type="secondary">Đăng nhập để tiếp tục</Text>
+      <Flex vertical align="center" style={{ marginBottom: 28 }}>
+        <Title level={2} style={{ margin: 0, textAlign: 'center' }}>Đăng nhập</Title>
       </Flex>
 
       <Form form={form} layout="vertical" onFinish={handleSubmit} style={{ width: '100%' }}>

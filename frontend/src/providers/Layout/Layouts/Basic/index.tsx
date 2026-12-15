@@ -1,72 +1,37 @@
-import { Flex, Layout, theme } from 'antd';
+import { Flex, Layout, Typography } from 'antd';
 import { LAYOUT } from '@/config';
 import { Footer } from '../../Footer';
 import { useMobile } from '@/hooks';
-import banner from '@/assets/banner/banner.svg';
+import logo from '@/assets/logo/logo.svg';
 
 type IPropsType = {
   children: React.ReactNode;
 };
 
-const { useToken } = theme;
-
 export const BasicLayout = ({ children }: IPropsType) => {
   const mobile = useMobile();
-  const { token } = useToken();
 
   return (
-    <Layout style={{ height: '100vh' }}>
-      <Flex
-        vertical={mobile}
-        style={{
-          height: '100%',
-          padding: mobile ? LAYOUT.PADDING : 0,
-        }}
-      >
-        {!mobile && (
-          <Flex
-            justify="center"
-            align="center"
-            style={{
-              width: '50%',
-              backgroundColor: token.colorPrimary,
-            }}
-          >
-            <div style={{ width: '50%' }}>
-              <img style={{ width: '100%' }} src={banner} alt="Login Banner" />
-            </div>
-          </Flex>
-        )}
-
-        <Flex
-          vertical
-          style={{
-            width: mobile ? '100%' : '50%',
-            height: '100%',
-          }}
-        >
-          <Layout.Content
-            style={{
-              flex: 1,
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              padding: mobile ? LAYOUT.PADDING : 0,
-            }}
-          >
+    <Layout className="auth-layout" style={{ minHeight: '100vh' }}>
+      <aside className="auth-identity">
+        <div className="auth-brand-row">
+          <img src={logo} alt="Workload Hub" />
+          <Typography.Title level={1}>Workload Hub</Typography.Title>
+        </div>
+        <Typography.Text>
+          Trung tâm quản lý, kê khai và theo dõi khối lượng công việc.
+        </Typography.Text>
+      </aside>
+      <div className="auth-main">
+        <Layout.Content className="auth-content" style={{ padding: mobile ? LAYOUT.PADDING : 32 }}>
+          <Flex justify="center" align="center" style={{ width: '100%' }}>
             {children}
-          </Layout.Content>
-
-          <Layout.Footer
-            style={{
-              padding: LAYOUT.PADDING,
-              backgroundColor: 'transparent',
-            }}
-          >
-            <Footer />
-          </Layout.Footer>
-        </Flex>
-      </Flex>
+          </Flex>
+        </Layout.Content>
+        <Layout.Footer style={{ padding: LAYOUT.PADDING, background: 'transparent' }}>
+          <Footer />
+        </Layout.Footer>
+      </div>
     </Layout>
   );
 };

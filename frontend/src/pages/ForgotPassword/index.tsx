@@ -18,9 +18,9 @@ export const ForgotPassword = () => {
   });
 
   return (
-    <Card variant="borderless" style={{ width: 420, boxShadow: '0 18px 50px rgba(23, 105, 170, .12)' }}>
+    <Card variant="borderless" style={{ width: 420, border: '1px solid #e3e7ed', boxShadow: 'none' }}>
       <Flex vertical align="center" gap="small" style={{ marginBottom: 28 }}>
-        <img src={logo} alt="Giờ chuẩn" style={{ width: 56, height: 56 }} />
+        <img src={logo} alt="Workload Hub" style={{ width: 56, height: 56 }} />
         <Typography.Title level={2} style={{ margin: 0, textAlign: 'center' }}>
           Quên mật khẩu
         </Typography.Title>
@@ -60,9 +60,6 @@ export const ForgotPassword = () => {
             )}
           />
         )}
-        <Typography.Paragraph type="secondary" style={{ margin: '16px 0 0', textAlign: 'center' }}>
-          Nếu email tồn tại, hệ thống sẽ gửi liên kết đặt lại mật khẩu.
-        </Typography.Paragraph>
         <Typography.Paragraph style={{ marginBottom: 0, textAlign: 'center' }}>
           <Link to="/login">Quay lại đăng nhập</Link>
         </Typography.Paragraph>

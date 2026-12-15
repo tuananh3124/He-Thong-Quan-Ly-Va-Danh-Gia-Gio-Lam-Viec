@@ -7,6 +7,7 @@ import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset';
 import { ILoginResponseType, ROLE } from '@projectname/shared';
 import { IPayloadType } from '@/common/decorators/types';
 import { UpdateProfileDto } from './dto/profile';
+import { ChangePasswordDto } from './dto/change-password';
 
 @Controller('auth')
 export class AuthController {
@@ -66,5 +67,15 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.authService.updateProfile(userId, dto);
+  }
+
+  @Patch('password')
+  @ApiBearerAuth()
+  @Roles(ROLE.Admin, ROLE.Manager, ROLE.Staff)
+  changePassword(
+    @Payload('userId') userId: IPayloadType['userId'],
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(userId, dto);
   }
 }

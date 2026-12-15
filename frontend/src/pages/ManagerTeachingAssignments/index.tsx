@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, Tag, Typography, Upload, type UploadFile } from 'antd';
 import { ReloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { Page } from '@/components/ui';
+import { formatHours } from '@/utils';
 import { useAcademicYears } from '@/services';
 import { useGlobal, useMessage } from '@/hooks';
 
@@ -159,9 +160,9 @@ export const ManagerTeachingAssignments = () => {
           <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
             <Col xs={12} md={6}><Card><Statistic title="Giảng viên trong file" value={result.lecturerCount ?? 0} /></Card></Col>
             <Col xs={12} md={6}><Card><Statistic title="Mục phân công đã đọc" value={result.rowCount} /></Card></Col>
-            <Col xs={12} md={6}><Card><Statistic title="Đã đưa về giảng viên" value={result.importedCount} valueStyle={{ color: '#389e0d' }} /></Card></Col>
-            <Col xs={12} md={6}><Card><Statistic title="Đã bỏ qua bản trùng" value={result.skippedCount} valueStyle={{ color: '#1677ff' }} /></Card></Col>
-            <Col xs={12} md={6}><Card><Statistic title="Chưa khớp tài khoản" value={result.unmatchedCount} valueStyle={{ color: '#d46b08' }} /></Card></Col>
+            <Col xs={12} md={6}><Card><Statistic title="Đã đưa về giảng viên" value={result.importedCount} valueStyle={{ color: 'var(--success)' }} /></Card></Col>
+            <Col xs={12} md={6}><Card><Statistic title="Đã bỏ qua bản trùng" value={result.skippedCount} valueStyle={{ color: 'var(--info)' }} /></Card></Col>
+            <Col xs={12} md={6}><Card><Statistic title="Chưa khớp tài khoản" value={result.unmatchedCount} valueStyle={{ color: 'var(--warning)' }} /></Card></Col>
           </Row>
           <Typography.Text type="secondary" style={{ display: 'block', marginTop: 10 }}>
             Đã tách riêng {result.guidanceCount ?? 0} mục hướng dẫn luận văn/luận án để áp dụng luật tương ứng.
@@ -180,7 +181,7 @@ export const ManagerTeachingAssignments = () => {
                 { title: 'Bậc đào tạo', dataIndex: 'educationLevel' },
                 { title: 'Số lượng', render: (_: unknown, row) => row.quantityUnit === 'tiết' && row.credits != null ? `${row.credits} tín chỉ · ${row.quantity} tiết` : `${row.quantity} ${row.quantityUnit || ''}` },
                 { title: 'Luật áp dụng', dataIndex: 'ruleCode' },
-                { title: 'Giờ quy đổi', dataIndex: 'calculatedHours', render: (value: number | null) => value == null ? 'Chưa tính' : value.toFixed(2) },
+                { title: 'Giờ quy đổi', dataIndex: 'calculatedHours', render: (value: number | null) => formatHours(value) },
                 { title: 'Trạng thái', render: (_: unknown, row) => <Space direction="vertical" size={0}><Tag color={statusColor[row.status]}>{statusLabel[row.status]}</Tag><Typography.Text type="secondary">{row.message}</Typography.Text></Space> },
               ]}
             />

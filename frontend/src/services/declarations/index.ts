@@ -491,6 +491,33 @@ export const useCreateAcademicYear = <
     ...params,
   });
 
+export const useUpdateAcademicYearStatus = <
+  T extends IHttpGenerics = {
+    request: { isActive: boolean };
+    response: AcademicYear;
+  },
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
+  useHttp<T>({
+    url: `/academic-years/${id}/status`,
+    method: 'patch',
+    ...params,
+  });
+
+export const useDeleteAcademicYear = <
+  T extends IHttpGenerics = { request: undefined; response: { id: string; deleted: boolean } },
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
+  useHttp<T>({
+    url: `/academic-years/${id}`,
+    method: 'delete',
+    ...params,
+  });
+
 export const useCreateConversionRule = <
   T extends IHttpGenerics = {
     request: {
@@ -543,5 +570,17 @@ export const useUpdateConversionRule = <
   useHttp<T>({
     url: `/conversion-rules/${id}`,
     method: 'patch',
+    ...params,
+  });
+
+export const useDeleteConversionRule = <
+  T extends IHttpGenerics = { request: undefined; response: { id: string; deleted: boolean } },
+>(
+  id: string,
+  params?: IHttpType<T>,
+) =>
+  useHttp<T>({
+    url: `/conversion-rules/${id}`,
+    method: 'delete',
     ...params,
   });

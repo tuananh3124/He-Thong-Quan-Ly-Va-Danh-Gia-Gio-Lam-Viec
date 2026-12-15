@@ -92,7 +92,7 @@ export const LayoutRouteMenu: React.FC<{
     <Menu
       mode="inline"
       items={items}
-      theme="light"
+      theme="dark"
       selectedKeys={selectedKey ? [selectedKey] : []}
       openKeys={openKeys}
       onOpenChange={(keys) => setOpenKeys(keys as string[])}

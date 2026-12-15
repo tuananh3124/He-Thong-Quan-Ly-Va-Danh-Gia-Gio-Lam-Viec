@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Descriptions, Empty, Flex, Form, Input, Modal, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
+import { Button, Card, Col, Descriptions, Empty, Flex, Form, Input, Modal, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
 import { DownloadOutlined, EditOutlined } from '@ant-design/icons';
 import { BarChart3 } from 'lucide-react';
 import { Page } from '@/components/ui';
 import { useAcademicYears, useManagerSummary, useUpdateUser } from '@/services';
 import type { ManagerSummary } from '@/services';
-import { downloadCsv } from '@/utils';
+import { downloadCsv, formatHours } from '@/utils';
 import { STAFF_CATEGORY } from '@projectname/shared';
+import { academicDegreeOptions } from '@/constants';
 
 const activityLabels: Record<string, string> = {
   TEACHING: 'Giảng dạy',
@@ -93,19 +94,29 @@ export const ManagerDashboard = () => {
   const selectedActivityTotal = Object.values(selectedActivityHours).reduce((total, value) => total + value, 0);
   const selectedCompletedHours = selectedStaff?.approvedHours ?? 0;
   const selectedPendingHours = selectedStaff?.pendingHours ?? 0;
+  const selectedTargetHours = selectedStaff?.targetHours ?? 0;
   const selectedMissingHours = selectedStaff
-    ? Math.max(selectedStaff.targetHours - selectedCompletedHours - selectedPendingHours, 0)
+    ? Math.max(selectedTargetHours - selectedCompletedHours, 0)
     : 0;
-  const selectedHoursTotal = selectedCompletedHours + selectedMissingHours + selectedPendingHours;
-  const selectedCompletedPercent = selectedHoursTotal ? (selectedCompletedHours / selectedHoursTotal) * 100 : 0;
-  const selectedMissingPercent = selectedHoursTotal ? (selectedMissingHours / selectedHoursTotal) * 100 : 0;
+  // The donut represents progress against the annual target. Pending hours can
+  // cover the remaining target, but must not make the chart exceed 100%.
+  const selectedCompletedPercent = selectedTargetHours
+    ? Math.min((selectedCompletedHours / selectedTargetHours) * 100, 100)
+    : 0;
+  const selectedPendingPercent = selectedTargetHours
+    ? Math.min(
+      (selectedPendingHours / selectedTargetHours) * 100,
+      Math.max(100 - selectedCompletedPercent, 0),
+    )
+    : 0;
+  const selectedMissingPercent = Math.max(100 - selectedCompletedPercent - selectedPendingPercent, 0);
   const selectedMissingEnd = selectedCompletedPercent + selectedMissingPercent;
-  const selectedPieBackground = `conic-gradient(#52c41a 0 ${selectedCompletedPercent}%, #ff4d4f ${selectedCompletedPercent}% ${selectedMissingEnd}%, #1677ff ${selectedMissingEnd}% 100%)`;
+  const selectedPieBackground = `conic-gradient(var(--success) 0 ${selectedCompletedPercent}%, var(--danger) ${selectedCompletedPercent}% ${selectedMissingEnd}%, var(--info) ${selectedMissingEnd}% 100%)`;
   const statusChart = [
-    { key: 'APPROVED', label: 'Đã duyệt', color: '#52c41a' },
-    { key: 'SUBMITTED', label: 'Chờ duyệt', color: '#1677ff' },
-    { key: 'REJECTED', label: 'Cần bổ sung', color: '#ff4d4f' },
-    { key: 'DRAFT', label: 'Bản nháp', color: '#8c8c8c' },
+    { key: 'APPROVED', label: 'Đã duyệt', color: 'var(--success)' },
+    { key: 'SUBMITTED', label: 'Chờ duyệt', color: 'var(--info)' },
+    { key: 'REJECTED', label: 'Cần bổ sung', color: 'var(--danger)' },
+    { key: 'DRAFT', label: 'Bản nháp', color: 'var(--text-tertiary)' },
   ];
 
   const exportSummary = () => {
@@ -154,12 +165,18 @@ export const ManagerDashboard = () => {
       </Typography.Paragraph>
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}><Card><Statistic title="Tổng bản kê khai" value={totals?.total ?? 0} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Chờ duyệt" value={totals?.submitted ?? 0} valueStyle={{ color: '#1677ff' }} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Đã duyệt" value={totals?.approved ?? 0} valueStyle={{ color: '#389e0d' }} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Tổng giờ quy đổi" value={totals?.calculatedHours ?? 0} precision={2} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Chờ duyệt" value={totals?.submitted ?? 0} valueStyle={{ color: 'var(--info)' }} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Đã duyệt" value={totals?.approved ?? 0} valueStyle={{ color: 'var(--success)' }} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Tổng giờ quy đổi" value={formatHours(totals?.calculatedHours)} suffix={totals?.calculatedHours == null ? undefined : 'giờ'} /></Card></Col>
       </Row>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      <Tabs
+        className="dashboard-tabs"
+        defaultActiveKey="processing"
+        items={[{
+          key: 'processing',
+          label: 'Xử lý kê khai',
+          children: <Row gutter={[16, 16]}>
         <Col xs={24} lg={8}>
           <Card title="Tiến độ xử lý">
             <Progress type="circle" percent={reviewRate} />
@@ -180,23 +197,22 @@ export const ManagerDashboard = () => {
               columns={[
                 { title: 'Loại hoạt động', render: (_: unknown, item: { activityType: string }) => activityLabels[item.activityType] ?? item.activityType },
                 { title: 'Số lượng', dataIndex: 'declarationCount' },
-                { title: 'Giờ quy đổi', dataIndex: 'calculatedHours', render: (value: number) => value.toFixed(2) },
+                { title: 'Giờ quy đổi', dataIndex: 'calculatedHours', render: (value: number) => formatHours(value) },
               ]}
             />
           </Card>
         </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+          </Row>,
+        }, {
+          key: 'analysis',
+          label: 'Phân tích khối lượng công việc',
+          children: <Row gutter={[16, 16]}>
         <Col xs={24} md={8}>
           <Card title="Tiến độ định mức toàn đơn vị">
             <Flex vertical align="center" gap="small">
-              <Progress type="circle" percent={unitProgress} strokeColor="#1769aa" />
+              <Progress type="circle" percent={unitProgress} strokeColor="var(--primary)" />
               <Typography.Text strong>
-                {approvedHoursTotal.toFixed(2)} / {targetHoursTotal.toFixed(2)} giờ đã duyệt
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                Tổng hợp theo từng nhân viên trong đơn vị
+                {formatHours(approvedHoursTotal)} / {formatHours(targetHoursTotal)} giờ đã duyệt
               </Typography.Text>
             </Flex>
           </Card>
@@ -212,9 +228,9 @@ export const ManagerDashboard = () => {
                   <div key={activity.activityType}>
                     <Flex justify="space-between" align="center">
                       <Typography.Text>{activityLabels[activity.activityType] ?? activity.activityType}</Typography.Text>
-                      <Typography.Text strong>{activity.calculatedHours.toFixed(2)} giờ</Typography.Text>
+                      <Typography.Text strong>{formatHours(activity.calculatedHours)} giờ</Typography.Text>
                     </Flex>
-                    <Progress percent={percent} showInfo={false} strokeColor="#6b5dd3" />
+                    <Progress percent={percent} showInfo={false} strokeColor="var(--primary)" />
                   </div>
                 );
               }) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />}
@@ -228,25 +244,26 @@ export const ManagerDashboard = () => {
                 <div key={item.id}>
                   <Flex justify="space-between" align="center">
                     <Typography.Link onClick={() => setSelectedStaff(item)}>{item.name}</Typography.Link>
-                    <Typography.Text strong>{item.approvedHours.toFixed(2)} giờ</Typography.Text>
+                    <Typography.Text strong>{formatHours(item.approvedHours)} giờ</Typography.Text>
                   </Flex>
                   <Progress
                     percent={topStaffMaxHours ? Math.round((item.approvedHours / topStaffMaxHours) * 100) : 0}
                     showInfo={false}
-                    strokeColor="#2f855a"
+                    strokeColor="var(--success)"
                   />
                 </div>
               )) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />}
             </Space>
           </Card>
         </Col>
-      </Row>
-
-      <Card
-        title="Thống kê theo cán bộ"
-        extra={<Typography.Text type="secondary">Bấm vào một nhân viên để xem chi tiết</Typography.Text>}
-        style={{ marginTop: 16 }}
-      >
+          </Row>,
+        }, {
+          key: 'staff',
+          label: 'Thống kê theo cán bộ',
+          children: <Card
+            title="Danh sách cán bộ"
+            extra={<Typography.Text type="secondary">Chọn một nhân viên để xem chi tiết</Typography.Text>}
+          >
         <Table
           rowKey="id"
           loading={summary.loading}
@@ -272,18 +289,21 @@ export const ManagerDashboard = () => {
             { title: 'Số bản kê khai', dataIndex: 'declarationCount' },
             { title: 'Chờ duyệt', dataIndex: 'submittedCount' },
             { title: 'Đã duyệt', dataIndex: 'approvedCount' },
-            { title: 'Giờ đã duyệt', dataIndex: 'approvedHours', render: (value: number) => value.toFixed(2) },
-            { title: 'Còn thiếu', dataIndex: 'remainingHours', render: (value: number) => `${value.toFixed(2)} giờ` },
+            { title: 'Giờ đã duyệt', dataIndex: 'approvedHours', render: (value: number) => formatHours(value) },
+            { title: 'Còn thiếu', dataIndex: 'remainingHours', render: (value: number) => `${formatHours(value)} giờ` },
             { title: 'Tiến độ', dataIndex: 'progressPercent', render: (value: number) => `${value}%` },
           ]}
         />
-      </Card>
+          </Card>,
+        }]}
+      />
 
       <Modal
         open={Boolean(selectedStaff)}
         title={selectedStaff ? `Tiến độ của ${selectedStaff.name}` : 'Chi tiết nhân viên'}
         footer={null}
-        width={900}
+        width={1080}
+        centered
         onCancel={() => setSelectedStaff(null)}
       >
         {selectedStaff ? (
@@ -309,18 +329,18 @@ export const ManagerDashboard = () => {
             <Descriptions bordered column={{ xs: 1, sm: 2 }}>
               <Descriptions.Item label="Nhóm">{staffCategoryLabel(selectedStaff.staffCategory)}</Descriptions.Item>
               <Descriptions.Item label="Email">{selectedStaff.email}</Descriptions.Item>
-              <Descriptions.Item label="Định mức">{selectedStaff.targetHours.toFixed(2)} giờ</Descriptions.Item>
-              <Descriptions.Item label="Đã duyệt">{selectedStaff.approvedHours.toFixed(2)} giờ</Descriptions.Item>
-              <Descriptions.Item label="Còn thiếu">{selectedStaff.remainingHours.toFixed(2)} giờ</Descriptions.Item>
+              <Descriptions.Item label="Định mức">{formatHours(selectedStaff.targetHours)} giờ</Descriptions.Item>
+              <Descriptions.Item label="Đã duyệt">{formatHours(selectedStaff.approvedHours)} giờ</Descriptions.Item>
+              <Descriptions.Item label="Còn thiếu">{formatHours(selectedStaff.remainingHours)} giờ</Descriptions.Item>
               <Descriptions.Item label="Tiến độ">{selectedStaff.progressPercent}%</Descriptions.Item>
             </Descriptions>
             <Row gutter={[16, 16]}>
               <Col xs={24} md={12}>
                 <Typography.Text strong>Phân bổ giờ theo tiến độ</Typography.Text>
-                <Flex align="center" gap="large" style={{ marginTop: 12 }}>
+                <Flex align="center" justify="center" gap="large" wrap="wrap" style={{ marginTop: 12 }}>
                   <div
                     role="img"
-                    aria-label={`Đã hoàn thành ${selectedCompletedHours.toFixed(2)} giờ, còn thiếu ${selectedMissingHours.toFixed(2)} giờ, đang chờ duyệt ${selectedPendingHours.toFixed(2)} giờ`}
+                    aria-label={`Đã hoàn thành ${formatHours(selectedCompletedHours)} giờ, còn thiếu ${formatHours(selectedMissingHours)} giờ, đang chờ duyệt ${formatHours(selectedPendingHours)} giờ`}
                     style={{
                       width: 156,
                       height: 156,
@@ -338,68 +358,74 @@ export const ManagerDashboard = () => {
                         position: 'absolute',
                         inset: 22,
                         borderRadius: '50%',
-                        background: '#fff',
+                        background: 'var(--surface)',
                       }}
                     >
                       <Typography.Text strong style={{ fontSize: 20 }}>
-                        {selectedStaff.progressPercent}%
+                        {Math.round(selectedCompletedPercent)}%
                       </Typography.Text>
-                      <Typography.Text type="secondary">đã duyệt</Typography.Text>
+                      <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+                        đã duyệt
+                      </Typography.Text>
                     </Flex>
                   </div>
                   <Space direction="vertical" size="small">
                     <Flex align="center" gap="small">
-                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#52c41a' }} />
-                      <Typography.Text>Đã hoàn thành: {selectedCompletedHours.toFixed(2)} giờ</Typography.Text>
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--success)' }} />
+                      <Typography.Text>Đã hoàn thành: {formatHours(selectedCompletedHours)} giờ</Typography.Text>
                     </Flex>
                     <Flex align="center" gap="small">
-                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ff4d4f' }} />
-                      <Typography.Text>Còn thiếu: {selectedMissingHours.toFixed(2)} giờ</Typography.Text>
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--danger)' }} />
+                      <Typography.Text>Còn thiếu: {formatHours(selectedMissingHours)} giờ</Typography.Text>
                     </Flex>
                     <Flex align="center" gap="small">
-                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#1677ff' }} />
-                      <Typography.Text>Đang chờ duyệt: {selectedPendingHours.toFixed(2)} giờ</Typography.Text>
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--info)' }} />
+                      <Typography.Text>Đang chờ duyệt: {formatHours(selectedPendingHours)} giờ</Typography.Text>
                     </Flex>
                   </Space>
                 </Flex>
               </Col>
               <Col xs={24} md={12}>
-                <Typography.Text strong>Trạng thái bản kê khai</Typography.Text>
-                <Space direction="vertical" style={{ width: '100%', marginTop: 8 }} size="small">
-                  {statusChart.map((status) => {
-                    const count = selectedStatusCounts[status.key] ?? 0;
-                    const percent = selectedDeclarations.length
-                      ? Math.round((count / selectedDeclarations.length) * 100)
-                      : 0;
-                    return (
-                      <Flex key={status.key} align="center" gap="small">
-                        <Typography.Text style={{ width: 88 }}>{status.label}</Typography.Text>
-                        <Progress percent={percent} showInfo={false} strokeColor={status.color} style={{ flex: 1 }} />
-                        <Typography.Text>{count}</Typography.Text>
-                      </Flex>
-                    );
-                  })}
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
+                  <div>
+                    <Typography.Text strong>Trạng thái bản kê khai</Typography.Text>
+                    <Space direction="vertical" style={{ width: '100%', marginTop: 8 }} size="small">
+                      {statusChart.map((status) => {
+                        const count = selectedStatusCounts[status.key] ?? 0;
+                        const percent = selectedDeclarations.length
+                          ? Math.round((count / selectedDeclarations.length) * 100)
+                          : 0;
+                        return (
+                          <Flex key={status.key} align="center" gap="small">
+                            <Typography.Text style={{ width: 88 }}>{status.label}</Typography.Text>
+                            <Progress percent={percent} showInfo={false} strokeColor={status.color} style={{ flex: 1 }} />
+                            <Typography.Text>{count}</Typography.Text>
+                          </Flex>
+                        );
+                      })}
+                    </Space>
+                  </div>
+                  <div>
+                    <Typography.Text strong>Giờ đã duyệt theo loại hoạt động</Typography.Text>
+                    <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
+                      {Object.entries(selectedActivityHours).length ? Object.entries(selectedActivityHours).map(([activityType, hours]) => (
+                        <div key={activityType}>
+                          <Flex justify="space-between">
+                            <Typography.Text>{activityLabels[activityType] ?? activityType}</Typography.Text>
+                            <Typography.Text strong>{formatHours(hours)} giờ</Typography.Text>
+                          </Flex>
+                          <Progress
+                            percent={selectedActivityTotal ? Math.round((hours / selectedActivityTotal) * 100) : 0}
+                            showInfo={false}
+                            strokeColor="var(--primary)"
+                          />
+                        </div>
+                      )) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có giờ được duyệt" />}
+                    </Space>
+                  </div>
                 </Space>
               </Col>
             </Row>
-            <div>
-              <Typography.Text strong>Giờ đã duyệt theo loại hoạt động</Typography.Text>
-              <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
-                {Object.entries(selectedActivityHours).length ? Object.entries(selectedActivityHours).map(([activityType, hours]) => (
-                  <div key={activityType}>
-                    <Flex justify="space-between">
-                      <Typography.Text>{activityLabels[activityType] ?? activityType}</Typography.Text>
-                      <Typography.Text strong>{hours.toFixed(2)} giờ</Typography.Text>
-                    </Flex>
-                    <Progress
-                      percent={selectedActivityTotal ? Math.round((hours / selectedActivityTotal) * 100) : 0}
-                      showInfo={false}
-                      strokeColor="#6b5dd3"
-                    />
-                  </div>
-                )) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có giờ được duyệt" />}
-              </Space>
-            </div>
             <div>
               <Typography.Text strong>Cần xử lý</Typography.Text>
               {selectedStaff.needsAttention.length ? selectedStaff.needsAttention.map((item) => (
@@ -416,7 +442,7 @@ export const ManagerDashboard = () => {
                   { title: 'Hoạt động', dataIndex: 'name' },
                   { title: 'Loại', render: (_: unknown, item: { activityType: string }) => activityLabels[item.activityType] ?? item.activityType },
                   { title: 'Trạng thái', dataIndex: 'status', render: (value: string) => <Tag color={value === 'APPROVED' ? 'green' : value === 'REJECTED' ? 'red' : 'blue'}>{statusLabels[value] ?? value}</Tag> },
-                  { title: 'Giờ', dataIndex: 'calculatedHours', render: (value: number | null) => value == null ? 'Chưa tính' : value.toFixed(2) },
+                  { title: 'Giờ', dataIndex: 'calculatedHours', render: (value: number | null) => formatHours(value) },
                 ]}
               />
             ) : <Empty description="Nhân viên chưa có bản kê khai" />}
@@ -448,7 +474,7 @@ export const ManagerDashboard = () => {
             <Input />
           </Form.Item>
           <Form.Item name="degree" label="Trình độ">
-            <Input />
+            <Select placeholder="Chọn trình độ" options={academicDegreeOptions} />
           </Form.Item>
           <Form.Item name="managementRole" label="Chức vụ quản lý">
             <Input />

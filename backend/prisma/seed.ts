@@ -10,27 +10,40 @@ const prisma = new PrismaClient({ adapter });
 const roundsOfHashing = 10;
 const researcherTestEmail = 'anhnt.b22cn032@stu.ptit.edu.vn';
 
+const removeVietnameseAccents = (value: string) => value
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/Đ/g, 'D')
+  .replace(/đ/g, 'd')
+  .replace(/[^a-zA-Z0-9]/g, '')
+  .toLowerCase();
+
+const demoGmail = (name: string) => `${removeVietnameseAccents(name)}@gmail.com`;
+
+const managerEmail = 'taikhoanquanly@gmail.com';
+const adminEmail = 'admin@gmail.com';
+
 const spreadsheetStaff = [
-  { name: 'Phạm Hồng Tung', email: 'pham.hong.tung@example.test', academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
-  { name: 'Nguyễn Quang Ngọc', email: 'nguyen.quang.ngoc@example.test', academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
-  { name: 'Trương Quang Hải', email: 'truong.quang.hai@example.test', academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
-  { name: 'Nguyễn Thị Việt Thanh', email: 'nguyen.thi.viet.thanh@example.test', academicTitle: 'GVCC hạng 1', degree: 'PGS', staffCategory: 'LECTURER' },
-  { name: 'Vũ Kim Chi', email: 'vu.kim.chi@example.test', academicTitle: 'GVC hạng II', degree: 'TS', staffCategory: 'LECTURER' },
-  { name: 'Trần Thanh Hà', email: 'tran.thanh.ha@example.test', academicTitle: 'GV hạng III', degree: 'TS', staffCategory: 'LECTURER' },
-  { name: 'Lê Đình Tân', email: 'le.dinh.tan@example.test', academicTitle: 'GV hạng III', degree: 'TS', staffCategory: 'LECTURER' },
-  { name: 'Phạm Văn Lợi', email: 'pham.van.loi@example.test', academicTitle: 'NVC hạng II', degree: 'PGS', staffCategory: 'RESEARCHER' },
-  { name: 'Bùi Văn Tuấn', email: 'bui.van.tuan@example.test', academicTitle: 'NVC hạng III', degree: 'TS', staffCategory: 'RESEARCHER' },
-  { name: 'Phùng Thị Thanh Lâm', email: 'phung.thi.thanh.lam@example.test', academicTitle: 'NCV hạng II', degree: 'TS', staffCategory: 'RESEARCHER' },
-  { name: 'Nguyễn Thị Huệ', email: 'nguyen.thi.hue@example.test', academicTitle: 'NCV hạng III', degree: 'TS', staffCategory: 'RESEARCHER' },
-  { name: 'Vũ Đường Luân', email: 'vu.duong.luan@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Tống Văn Lợi', email: 'tong.van.loi@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Đặng Ngọc Hà', email: 'dang.ngoc.ha@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Phạm Th. Thương Thương', email: 'pham.th.thuong.thuong@example.test', academicTitle: 'NCV hạng II', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Giang Văn Trọng', email: 'giang.van.trong@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Nguyễn Đức Minh', email: 'nguyen.duc.minh@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Nguyễn Quang Anh', email: 'nguyen.quang.anh@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Trần Thị Lan', email: 'tran.thi.lan@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
-  { name: 'Nguyễn Dương Liễu', email: 'nguyen.duong.lieu@example.test', academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Phạm Hồng Tung', email: demoGmail('Phạm Hồng Tung'), academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
+  { name: 'Nguyễn Quang Ngọc', email: demoGmail('Nguyễn Quang Ngọc'), academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
+  { name: 'Trương Quang Hải', email: demoGmail('Trương Quang Hải'), academicTitle: 'GVCC hạng 1', degree: 'GS', staffCategory: 'LECTURER' },
+  { name: 'Nguyễn Thị Việt Thanh', email: demoGmail('Nguyễn Thị Việt Thanh'), academicTitle: 'GVCC hạng 1', degree: 'PGS', staffCategory: 'LECTURER' },
+  { name: 'Vũ Kim Chi', email: demoGmail('Vũ Kim Chi'), academicTitle: 'GVC hạng II', degree: 'TS', staffCategory: 'LECTURER' },
+  { name: 'Trần Thanh Hà', email: demoGmail('Trần Thanh Hà'), academicTitle: 'GV hạng III', degree: 'TS', staffCategory: 'LECTURER' },
+  { name: 'Lê Đình Tân', email: demoGmail('Lê Đình Tân'), academicTitle: 'GV hạng III', degree: 'TS', staffCategory: 'LECTURER' },
+  { name: 'Phạm Văn Lợi', email: demoGmail('Phạm Văn Lợi'), academicTitle: 'NVC hạng II', degree: 'PGS', staffCategory: 'RESEARCHER' },
+  { name: 'Bùi Văn Tuấn', email: demoGmail('Bùi Văn Tuấn'), academicTitle: 'NVC hạng III', degree: 'TS', staffCategory: 'RESEARCHER' },
+  { name: 'Phùng Thị Thanh Lâm', email: demoGmail('Phùng Thị Thanh Lâm'), academicTitle: 'NCV hạng II', degree: 'TS', staffCategory: 'RESEARCHER' },
+  { name: 'Nguyễn Thị Huệ', email: demoGmail('Nguyễn Thị Huệ'), academicTitle: 'NCV hạng III', degree: 'TS', staffCategory: 'RESEARCHER' },
+  { name: 'Vũ Đường Luân', email: demoGmail('Vũ Đường Luân'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Tống Văn Lợi', email: demoGmail('Tống Văn Lợi'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Đặng Ngọc Hà', email: demoGmail('Đặng Ngọc Hà'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Phạm Th. Thương Thương', email: demoGmail('Phạm Th. Thương Thương'), academicTitle: 'NCV hạng II', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Giang Văn Trọng', email: demoGmail('Giang Văn Trọng'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Nguyễn Đức Minh', email: demoGmail('Nguyễn Đức Minh'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Nguyễn Quang Anh', email: demoGmail('Nguyễn Quang Anh'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Trần Thị Lan', email: demoGmail('Trần Thị Lan'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
+  { name: 'Nguyễn Dương Liễu', email: demoGmail('Nguyễn Dương Liễu'), academicTitle: 'NCV hạng III', degree: 'ThS', staffCategory: 'RESEARCHER' },
 ] as const;
 
 async function main() {
@@ -85,15 +98,21 @@ async function main() {
     });
   }
 
-  const managerUser = await prisma.users.findUnique({
-    where: { email: 'manager@test.com' },
+  const managerUser = await prisma.users.findFirst({
+    where: {
+      OR: [
+        { email: managerEmail },
+        { email: 'manager@test.com' },
+        { name: 'Tài khoản Quản lý' },
+      ],
+    },
   });
 
   if (!managerUser) {
     await prisma.users.create({
       data: {
         name: 'Tài khoản Quản lý',
-        email: 'manager@test.com',
+        email: managerEmail,
         password: passwordTest,
         tenantId: tenant.id,
         role: ROLE.Manager,
@@ -105,6 +124,7 @@ async function main() {
       where: { id: managerUser.id },
       data: {
         name: 'Tài khoản Quản lý',
+        email: managerEmail,
         password: passwordTest,
         tenantId: tenant.id,
         role: ROLE.Manager,
@@ -114,15 +134,21 @@ async function main() {
     });
   }
 
-  const adminUser = await prisma.users.findUnique({
-    where: { email: 'admin@admin.com' },
+  const adminUser = await prisma.users.findFirst({
+    where: {
+      OR: [
+        { email: adminEmail },
+        { email: 'admin@admin.com' },
+        { name: 'Admin User' },
+      ],
+    },
   });
 
   if (!adminUser) {
     await prisma.users.create({
       data: {
         name: 'Admin User',
-        email: 'admin@admin.com',
+        email: adminEmail,
         password: passwordTest,
         role: ROLE.Admin,
       },
@@ -130,19 +156,10 @@ async function main() {
   }
 
   for (const staff of spreadsheetStaff) {
-    await prisma.users.upsert({
-      where: { email: staff.email },
-      update: {
-        name: staff.name,
-        password: passwordTest,
-        tenantId: tenant.id,
-        role: ROLE.Staff,
-        staffCategory: staff.staffCategory,
-        academicTitle: staff.academicTitle,
-        degree: staff.degree,
-        department: 'Viện Việt Nam học và Khoa học phát triển',
-      },
-      create: {
+    const existingStaff = await prisma.users.findFirst({
+      where: { name: staff.name },
+    });
+    const staffData = {
         name: staff.name,
         email: staff.email,
         password: passwordTest,
@@ -152,8 +169,9 @@ async function main() {
         academicTitle: staff.academicTitle,
         degree: staff.degree,
         department: 'Viện Việt Nam học và Khoa học phát triển',
-      },
-    });
+    };
+    if (existingStaff) await prisma.users.update({ where: { id: existingStaff.id }, data: staffData });
+    else await prisma.users.create({ data: staffData });
   }
 
   const academicYear = await prisma.academic_years.upsert({

@@ -84,7 +84,7 @@ export const UserProfile = () => {
               ),
             },
           ]}
-          theme="light"
+          theme="dark"
           styles={{
             item: {
               height: 48,

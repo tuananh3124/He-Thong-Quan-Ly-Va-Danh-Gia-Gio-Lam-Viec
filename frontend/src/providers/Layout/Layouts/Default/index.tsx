@@ -33,9 +33,11 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
   }, [isMobile]);
 
   return (
-    <Layout>
+    <Layout className="app-shell">
       <Layout.Sider
+        className="app-sidebar"
         collapsed={collapsed}
+        collapsedWidth={isMobile ? 0 : 80}
         width={LAYOUT.SIDER_WIDTH}
         style={{
           height: '100vh',
@@ -45,7 +47,7 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
           overflow: 'hidden',
           zIndex: 1000,
         }}
-        theme="light"
+        theme="dark"
       >
         <Flex
           vertical
@@ -54,6 +56,7 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
           }}
         >
           <div
+            className="app-brand"
             style={{
               height: LAYOUT.HEADER_HEIGHT,
               display: 'flex',
@@ -75,31 +78,24 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
           >
             <LayoutRouteMenu position="TOP" routes={routes} />
           </div>
-          <div
-            style={{
-              borderTop: border,
-              borderBottom: border,
-            }}
-          >
-            <LayoutRouteMenu position="BOTTOM" routes={routes} />
-          </div>
           <UserProfile />
         </Flex>
       </Layout.Sider>
 
       <Layout
+        className="app-main-layout"
         style={{
           minWidth: 0,
+          flex: '1 1 auto',
         }}
       >
         <Layout.Header
+          className="app-header"
           style={{
             padding: 0,
-            position: 'fixed',
+            position: 'sticky',
             top: 0,
-            right: 0,
-            width: `calc(100% - ${collapsed ? '80px' : LAYOUT.SIDER_WIDTH})`,
-            transition: 'width 0.2s ease',
+            width: '100%',
             zIndex: 1000,
             height: LAYOUT.HEADER_HEIGHT,
             borderBottom: border,
@@ -107,6 +103,7 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
           }}
         >
           <Flex
+            className="app-header-inner"
             style={{
               height: '100%',
               padding: `${LAYOUT.SMALL_PADDING} ${LAYOUT.PADDING}`,
@@ -119,20 +116,21 @@ export const DefaultLayout = ({ routes, children }: IPropsType) => {
         </Layout.Header>
 
         <Layout
+            className="app-content"
           style={{
             minWidth: 0,
-            marginTop: LAYOUT.HEADER_HEIGHT,
-            overflowX: 'auto',
+              overflowX: 'hidden',
           }}
         >
           <Layout.Content
             style={{
-              margin: `${LAYOUT.PADDING} ${LAYOUT.PADDING} 0`,
+              margin: `${LAYOUT.PADDING} var(--content-padding) 0`,
             }}
           >
             <div
+              className="app-content-inner"
               style={{
-                minWidth: 300,
+                minWidth: 0,
               }}
             >
               {children}

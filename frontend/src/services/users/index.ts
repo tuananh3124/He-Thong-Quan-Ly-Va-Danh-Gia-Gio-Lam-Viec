@@ -73,3 +73,12 @@ export const useUpdateUser = <
     method: 'patch',
     ...params,
   });
+
+export const useDeleteUser = <
+  T extends IHttpGenerics = { request: undefined; response: { id: string; deleted: boolean } },
+>(id: string, params?: IHttpType<T>) =>
+  useHttp<T>({
+    url: `/users/${id}`,
+    method: 'delete',
+    ...params,
+  });

@@ -3,6 +3,7 @@ import { Alert, Card, Col, Row, Select, Space, Statistic, Typography } from 'ant
 import { CheckCircleOutlined, FileProtectOutlined, SettingOutlined } from '@ant-design/icons';
 import { Page } from '@/components/ui';
 import { useAcademicYears, useManagerSummary } from '@/services';
+import { formatHours } from '@/utils';
 
 export const AdminDashboard = () => {
   const academicYears = useAcademicYears({ params: { activeOnly: false } });
@@ -62,7 +63,7 @@ export const AdminDashboard = () => {
         </Col>
         <Col xs={24} md={8}>
           <Card>
-            <Statistic title="Tổng giờ quy đổi" value={summary.data?.totals.calculatedHours ?? 0} precision={2} prefix={<SettingOutlined />} />
+            <Statistic title="Tổng giờ quy đổi" value={formatHours(summary.data?.totals.calculatedHours)} suffix={summary.data?.totals.calculatedHours == null ? undefined : 'giờ'} prefix={<SettingOutlined />} />
           </Card>
         </Col>
       </Row>
