@@ -2,6 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ROLE, ROLE_TYPE, STAFF_CATEGORY_TYPE } from '@projectname/shared';
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
+const ACADEMIC_DEGREES = ['ThS', 'TS', 'PGS', 'GS'] as const;
+
 export class UpdateUserDto {
   @IsString()
   @MinLength(1)
@@ -36,8 +38,9 @@ export class UpdateUserDto {
   academicTitle?: string | null;
 
   @IsString()
+  @IsIn(ACADEMIC_DEGREES)
   @IsOptional()
-  @ApiProperty({ required: false })
+  @ApiProperty({ required: false, enum: ACADEMIC_DEGREES })
   degree?: string | null;
 
   @IsString()

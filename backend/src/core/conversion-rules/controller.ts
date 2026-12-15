@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ROLE } from '@projectname/shared';
 import { Roles } from '@/common';
@@ -32,5 +32,11 @@ export class ConversionRulesController {
   @Roles(ROLE.Admin)
   update(@Param('id') id: string, @Body() dto: UpdateConversionRuleDto) {
     return this.conversionRulesService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @Roles(ROLE.Admin)
+  remove(@Param('id') id: string) {
+    return this.conversionRulesService.remove(id);
   }
 }

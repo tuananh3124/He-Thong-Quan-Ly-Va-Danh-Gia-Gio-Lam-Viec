@@ -73,7 +73,7 @@ const statusLabel: Record<string, string> = {
 };
 
 const formatHours = (value: number | null | undefined) =>
-  value == null ? 'Chưa tính' : Number(value.toFixed(2)).toString();
+  value == null ? 'Chưa tính' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(Number(value.toFixed(2)));
 
 const normalizePersonName = (value?: string | null) =>
   (value ?? '')
@@ -651,7 +651,9 @@ export const Declarations = () => {
       title={isManager ? 'Duyệt kê khai' : 'Kê khai hoạt động'}
       actions={
         <Space wrap>
-          <Button title="Làm mới trạng thái" icon={<ReloadOutlined />} onClick={loadData} />
+          <Button title="Làm mới trạng thái" icon={<ReloadOutlined />} onClick={loadData}>
+            Làm mới
+          </Button>
           <Button icon={<DownloadOutlined />} onClick={exportDeclarations}>
             Xuất báo cáo
           </Button>
@@ -696,11 +698,12 @@ export const Declarations = () => {
           Hồ sơ đã gửi từ cán bộ trong đơn vị của bạn.
         </Typography.Paragraph>
       ) : null}
-      <Table<Declaration>
-        rowKey="id"
-        loading={declarations.loading}
-        dataSource={declarations.data ?? []}
-        columns={[
+      <div className="data-table-shell">
+        <Table<Declaration>
+          rowKey="id"
+          loading={declarations.loading}
+          dataSource={declarations.data ?? []}
+          columns={[
           ...(isManager
             ? [
                 {
@@ -825,8 +828,9 @@ export const Declarations = () => {
                 </Space>
               ),
           },
-        ]}
-      />
+          ]}
+        />
+      </div>
 
       {!isManager ? (
         <Modal

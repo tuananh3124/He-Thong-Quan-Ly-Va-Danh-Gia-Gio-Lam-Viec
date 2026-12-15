@@ -6,14 +6,12 @@ import {
   Empty,
   Flex,
   List,
-  Progress,
   Row,
   Statistic,
   Tag,
   Typography,
 } from 'antd';
 import {
-  ArrowRightOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   FileTextOutlined,
@@ -23,6 +21,7 @@ import { ROLE } from '@projectname/shared';
 import { Page } from '@/components/ui';
 import { useGlobal } from '@/hooks';
 import { useAcademicYears, useDeclarations } from '@/services';
+import { formatHours } from '@/utils';
 import { ManagerDashboard } from '@/pages/ManagerDashboard';
 
 const statusLabel: Record<string, string> = {
@@ -34,7 +33,7 @@ const statusLabel: Record<string, string> = {
 
 const ANNUAL_TARGET_HOURS = 1760;
 const roundHours = (value: number) => Number(value.toFixed(2));
-const formatHours = (value: number | null | undefined) => roundHours(value ?? 0).toString();
+const formatDashboardHours = (value: number | null | undefined) => formatHours(value ?? 0);
 
 const StaffDashboard = () => {
   const navigate = useNavigate();
@@ -72,37 +71,30 @@ const StaffDashboard = () => {
   );
   const submittedCount = items.filter((item) => item.status === 'SUBMITTED').length;
   const approvedCount = items.filter((item) => item.status === 'APPROVED').length;
-  const progress = items.length ? Math.round((approvedCount / items.length) * 100) : 0;
   const remainingHours = roundHours(Math.max(ANNUAL_TARGET_HOURS - approvedHours, 0));
-  const hoursProgress = Math.min(
-    Math.round((approvedHours / ANNUAL_TARGET_HOURS) * 100),
-    100,
-  );
+  const completedPercent = ANNUAL_TARGET_HOURS
+    ? Math.min((approvedHours / ANNUAL_TARGET_HOURS) * 100, 100)
+    : 0;
+  const pendingPercent = ANNUAL_TARGET_HOURS
+    ? Math.min(
+      (pendingHours / ANNUAL_TARGET_HOURS) * 100,
+      Math.max(100 - completedPercent, 0),
+    )
+    : 0;
+  const missingPercent = Math.max(100 - completedPercent - pendingPercent, 0);
+  const workProgressBackground = `conic-gradient(var(--success) 0 ${completedPercent}%, var(--danger) ${completedPercent}% ${completedPercent + missingPercent}%, var(--info) ${completedPercent + missingPercent}% ${completedPercent + missingPercent + pendingPercent}%)`;
 
   return (
     <div className="dashboard-page">
       <Page>
-        <Card className="dashboard-hero" style={{ marginBottom: 16 }}>
-          <Flex justify="space-between" align="center" gap="large" wrap="wrap">
-            <Flex vertical gap="small" style={{ position: 'relative', zIndex: 1 }}>
-              <Typography.Text style={{ color: 'rgba(255,255,255,.72)' }}>
-                {academicYears.data?.[0]?.name ?? 'Năm học hiện tại'}
-              </Typography.Text>
-              <Typography.Title level={2} style={{ margin: 0 }}>
-                Tổng quan công việc
-              </Typography.Title>
-            </Flex>
-            <Button
-              className="dashboard-hero-action"
-              ghost
-              type="primary"
-              icon={<ArrowRightOutlined />}
-              onClick={() => navigate('/declarations')}
-            >
-              Xem kê khai
-            </Button>
-          </Flex>
-        </Card>
+        <Flex vertical gap={4} style={{ marginBottom: 16 }}>
+          <Typography.Title level={2} style={{ margin: 0 }}>
+            Tổng quan công việc
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            {academicYears.data?.[0]?.name ?? 'Năm học hiện tại'}
+          </Typography.Text>
+        </Flex>
 
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
           <Col xs={24} sm={12} lg={6}>
@@ -135,48 +127,71 @@ const StaffDashboard = () => {
                 title="Đã duyệt"
                 value={approvedCount}
                 prefix={<CheckCircleOutlined />}
-                styles={{ content: { color: '#2f855a' } }}
+                styles={{ content: { color: 'var(--success)' } }}
               />
             </Card>
           </Col>
         </Row>
 
         <Card className="section-card" title="Tiến độ giờ làm việc" style={{ marginBottom: 16 }}>
-          <Row gutter={[16, 16]}>
-            <Col xs={24} md={8}>
-              <Statistic title="Đã duyệt" value={approvedHours} precision={2} suffix="giờ" />
+          <Row gutter={[32, 24]} align="middle">
+            <Col xs={24} md={10}>
+              <div className="work-progress-visual">
+                <div
+                  className="work-progress-pie"
+                  role="img"
+                  aria-label={`Đã hoàn thành ${approvedHours} giờ, đang chờ duyệt ${pendingHours} giờ, còn thiếu ${remainingHours} giờ`}
+                  style={{ background: workProgressBackground }}
+                >
+                  <div className="work-progress-pie-center">
+                    <Typography.Text strong>{Math.round(completedPercent)}%</Typography.Text>
+                    <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+                      đã duyệt
+                    </Typography.Text>
+                  </div>
+                </div>
+                <div className="work-progress-legend">
+                  <Flex justify="space-between" align="center">
+                    <span><i className="status-dot status-dot-success" />Đã hoàn thành</span>
+                    <Typography.Text strong>{formatDashboardHours(approvedHours)} giờ</Typography.Text>
+                  </Flex>
+                  <Flex justify="space-between" align="center">
+                    <span><i className="status-dot status-dot-info" />Đang chờ duyệt</span>
+                    <Typography.Text strong>{formatDashboardHours(pendingHours)} giờ</Typography.Text>
+                  </Flex>
+                  <Flex justify="space-between" align="center">
+                    <span><i className="status-dot status-dot-danger" />Còn thiếu</span>
+                    <Typography.Text strong>{formatDashboardHours(remainingHours)} giờ</Typography.Text>
+                  </Flex>
+                </div>
+              </div>
             </Col>
-            <Col xs={24} md={8}>
-              <Statistic
-                title="Định mức năm học"
-                value={ANNUAL_TARGET_HOURS}
-                suffix="giờ"
-              />
-            </Col>
-            <Col xs={24} md={8}>
-              <Statistic
-                title="Còn thiếu để hoàn thành"
-                value={remainingHours}
-                precision={2}
-                suffix="giờ"
-                styles={{ content: { color: remainingHours ? '#d46b08' : '#2f855a' } }}
-              />
+            <Col xs={24} md={14}>
+              <Row gutter={[16, 20]}>
+                <Col xs={24} sm={8}>
+                  <Statistic title="Đã duyệt" value={formatDashboardHours(approvedHours)} suffix="giờ" />
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Statistic title="Định mức năm học" value={ANNUAL_TARGET_HOURS} suffix="giờ" />
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Statistic
+                    title="Còn thiếu để hoàn thành"
+                    value={formatDashboardHours(remainingHours)}
+                    suffix="giờ"
+                    styles={{ content: { color: remainingHours ? 'var(--warning)' : 'var(--success)' } }}
+                  />
+                </Col>
+              </Row>
+              <Typography.Text type="secondary" className="work-progress-note">
+                Tổng hợp theo định mức {ANNUAL_TARGET_HOURS} giờ của năm học hiện tại.
+              </Typography.Text>
             </Col>
           </Row>
-          <Flex vertical gap="small" style={{ marginTop: 20 }}>
-            <Flex justify="space-between">
-              <Typography.Text strong>Tiến độ hoàn thành theo giờ đã duyệt</Typography.Text>
-              <Typography.Text type="secondary">{hoursProgress}%</Typography.Text>
-            </Flex>
-            <Progress percent={hoursProgress} strokeColor="#1769aa" />
-            <Typography.Text type="secondary">
-              Đang chờ duyệt: {formatHours(pendingHours)} giờ. Định mức tổng: {ANNUAL_TARGET_HOURS} giờ/năm học.
-            </Typography.Text>
-          </Flex>
         </Card>
 
         <Row gutter={[16, 16]}>
-          <Col xs={24} lg={14}>
+          <Col xs={24}>
             <Card
               className="section-card"
               title="Kê khai gần đây"
@@ -193,7 +208,7 @@ const StaffDashboard = () => {
                     <List.Item>
                       <List.Item.Meta title={item.name} description={item.activityType} />
                       <Flex align="center" gap="middle">
-                        <Typography.Text strong>{formatHours(item.calculatedHours)} giờ</Typography.Text>
+                        <Typography.Text strong>{formatDashboardHours(item.calculatedHours)} giờ</Typography.Text>
                         <Tag
                           color={
                             item.status === 'APPROVED'
@@ -212,16 +227,6 @@ const StaffDashboard = () => {
               ) : (
                 <Empty description="Chưa có bản kê khai" />
               )}
-            </Card>
-          </Col>
-          <Col xs={24} lg={10}>
-            <Card className="section-card" title="Tiến độ phê duyệt">
-              <Flex vertical gap="middle">
-                <Progress type="circle" percent={progress} strokeColor="#1769aa" />
-                <Typography.Text type="secondary">
-                  {approvedCount}/{items.length} bản kê khai đã duyệt
-                </Typography.Text>
-              </Flex>
             </Card>
           </Col>
         </Row>

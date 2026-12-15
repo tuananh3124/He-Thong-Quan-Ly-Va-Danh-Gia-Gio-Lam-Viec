@@ -6,6 +6,7 @@ import { PrismaService } from '@/common';
 import { getEnv } from '@/utils';
 import { ILoginResponseType, ROLE } from '@projectname/shared';
 import { UpdateProfileDto } from './dto/profile';
+import { ChangePasswordDto } from './dto/change-password';
 import { MailService } from './mail.service';
 
 const passwordHashRounds = 10;
@@ -234,5 +235,27 @@ export class AuthService {
       },
     });
     return { user: this.toAuthUser(user), permissions: [] };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: BigInt(userId) },
+      select: { id: true, password: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const currentPasswordValid = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!currentPasswordValid) throw new UnauthorizedException('Invalid current password');
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different');
+    }
+
+    const password = await bcrypt.hash(dto.newPassword, passwordHashRounds);
+    await this.prisma.$transaction([
+      this.prisma.users.update({ where: { id: user.id }, data: { password } }),
+      this.prisma.password_reset_tokens.deleteMany({ where: { userId: user.id } }),
+    ]);
+
+    return { message: 'Đổi mật khẩu thành công.' };
   }
 }

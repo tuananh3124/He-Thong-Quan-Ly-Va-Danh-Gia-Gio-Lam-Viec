@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ROLE } from '@projectname/shared';
 import { Roles } from '@/common';
 import { AcademicYearsService } from './service';
 import { CreateAcademicYearDto } from './dto/create';
+import { UpdateAcademicYearStatusDto } from './dto/update-status';
 
 @Controller('academic-years')
 @ApiBearerAuth()
@@ -21,5 +22,17 @@ export class AcademicYearsController {
   @Roles(ROLE.Admin)
   create(@Body() dto: CreateAcademicYearDto) {
     return this.academicYearsService.create(dto);
+  }
+
+  @Patch(':id/status')
+  @Roles(ROLE.Admin)
+  updateStatus(@Param('id') id: string, @Body() dto: UpdateAcademicYearStatusDto) {
+    return this.academicYearsService.updateStatus(id, dto.isActive);
+  }
+
+  @Delete(':id')
+  @Roles(ROLE.Admin)
+  remove(@Param('id') id: string) {
+    return this.academicYearsService.remove(id);
   }
 }

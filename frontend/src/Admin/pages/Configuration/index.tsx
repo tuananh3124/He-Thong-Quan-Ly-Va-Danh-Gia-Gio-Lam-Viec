@@ -6,6 +6,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Select,
   Space,
   Table,
@@ -15,24 +16,23 @@ import {
   Upload,
   type UploadFile,
 } from 'antd';
-import { EditOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, MinusCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { ACTIVITY_TYPE } from '@projectname/shared';
 import { Page } from '@/components/ui';
-import { useGlobal, useMessage } from '@/hooks';
+import { useAuth, useGlobal, useMessage } from '@/hooks';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   useAcademicYears,
   useConversionRules,
   useCreateAcademicYear,
   useCreateConversionRule,
+  useDeleteAcademicYear,
+  useDeleteConversionRule,
+  useUpdateAcademicYearStatus,
   useUpdateConversionRule,
-  useCreatePublicationClassification,
-  useCreatePublicationSource,
-  useUpdatePublicationSource,
   usePublicationClassifications,
   type ConversionRule,
   type AcademicYear,
-  type PublicationClassification,
-  type PublicationSource,
 } from '@/services';
 
 const activityOptions = [
@@ -48,17 +48,6 @@ type AcademicYearValues = {
   endDate: string;
 };
 
-type ClassificationValues = {
-  name: string;
-  description?: string;
-};
-
-type SourceValues = {
-  name: string;
-  classificationId: string;
-  quartile?: string;
-};
-
 type RuleValues = {
   code?: string;
   label?: string;
@@ -71,42 +60,140 @@ type RuleValues = {
   maxHours?: number;
   priority?: number;
   conditions?: string;
+  conditionEntries?: Array<{ key: string; value: string; valueType: 'text' | 'number' | 'boolean' }>;
   effectiveFrom?: string;
   effectiveTo?: string;
 };
 
-const SourceQuartileEditor = ({ source, onUpdated }: { source: PublicationSource; onUpdated: () => void }) => {
-  const updateSource = useUpdatePublicationSource(source.id, {
+const DeleteAcademicYearButton = ({ year, onDeleted }: { year: AcademicYear; onDeleted: () => void }) => {
+  const deleteYear = useDeleteAcademicYear(year.id, {
     showLoading: false,
     success: {
-      message: 'Đã cập nhật Quartile',
+      message: 'Đã xóa năm học',
+      action: onDeleted,
+    },
+  });
+
+  return (
+    <Popconfirm
+      title="Xóa năm học này?"
+      description="Các luật quy đổi và định mức chưa sử dụng của năm học cũng sẽ bị xóa."
+      okText="Xóa"
+      cancelText="Hủy"
+      okButtonProps={{ danger: true, loading: deleteYear.loading }}
+      onConfirm={() => deleteYear.fetchData()}
+    >
+      <Button danger size="small" icon={<DeleteOutlined />} loading={deleteYear.loading}>
+        Xóa
+      </Button>
+    </Popconfirm>
+  );
+};
+
+const AcademicYearStatusSelect = ({ year, onUpdated }: { year: AcademicYear; onUpdated: () => void }) => {
+  const updateStatus = useUpdateAcademicYearStatus(year.id, {
+    showLoading: false,
+    success: {
+      message: 'Đã cập nhật trạng thái năm học',
       action: onUpdated,
     },
   });
 
   return (
     <Select
-      allowClear
-      style={{ width: 100 }}
-      placeholder="Q?"
-      value={source.quartile ?? undefined}
-      options={['Q1', 'Q2', 'Q3', 'Q4'].map((value) => ({ value, label: value }))}
-      onChange={(value) => updateSource.fetchData({ data: { quartile: value ?? null } })}
+      size="small"
+      value={year.isActive ? 'active' : 'inactive'}
+      loading={updateStatus.loading}
+      style={{ width: 116 }}
+      options={[
+        { value: 'active', label: 'Đang dùng' },
+        { value: 'inactive', label: 'Tắt' },
+      ]}
+      onChange={(value) => updateStatus.fetchData({ data: { isActive: value === 'active' } })}
     />
   );
 };
 
+const conditionOptions = [
+  { value: 'referenceItem', label: 'Mục quy định tham chiếu' },
+  { value: 'maxTotalHours', label: 'Giới hạn tổng giờ' },
+  { value: 'minimumHours', label: 'Số giờ tối thiểu' },
+  { value: 'capGroup', label: 'Nhóm giới hạn' },
+  { value: 'scoreCap', label: 'Giới hạn điểm' },
+  { value: 'language', label: 'Ngôn ngữ' },
+  { value: 'allocationRole', label: 'Vai trò phân bổ' },
+  { value: 'requiresManualApproval', label: 'Cần duyệt thủ công' },
+];
+
+const parseConditionEntries = (value?: string | null) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Object.entries(parsed).map(([key, item]) => ({
+      key,
+      value: String(item),
+      valueType: typeof item === 'boolean' ? 'boolean' : typeof item === 'number' ? 'number' : 'text',
+    })) as RuleValues['conditionEntries'];
+  } catch {
+    return [];
+  }
+};
+
+const serializeConditionEntries = (entries?: RuleValues['conditionEntries']) => {
+  const conditions = (entries ?? []).reduce<Record<string, string | number | boolean>>((result, item) => {
+    if (!item?.key || item.value === undefined || item.value === '') return result;
+    result[item.key] = item.valueType === 'number'
+      ? Number(item.value)
+      : item.valueType === 'boolean'
+        ? item.value === 'true'
+        : item.value;
+    return result;
+  }, {});
+  return Object.keys(conditions).length ? JSON.stringify(conditions) : undefined;
+};
+
+const DeleteConversionRuleButton = ({ rule, onDeleted }: { rule: ConversionRule; onDeleted: () => void }) => {
+  const deleteRule = useDeleteConversionRule(rule.id, {
+    showLoading: false,
+    success: {
+      message: 'Đã xóa luật quy đổi',
+      action: onDeleted,
+    },
+  });
+
+  return (
+    <Popconfirm
+      title="Xóa luật quy đổi này?"
+      description="Chỉ luật chưa được bản kê khai nào sử dụng mới có thể xóa."
+      okText="Xóa"
+      cancelText="Hủy"
+      okButtonProps={{ danger: true, loading: deleteRule.loading }}
+      onConfirm={() => deleteRule.fetchData()}
+    >
+      <Button danger size="small" icon={<DeleteOutlined />} loading={deleteRule.loading}>
+        Xóa
+      </Button>
+    </Popconfirm>
+  );
+};
+
 export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' | 'catalog' | 'rules' }) => {
-  const { apiBaseUrl, token } = useGlobal();
+  const { apiBaseUrl } = useGlobal();
+  const { token } = useAuth();
   const toast = useMessage();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [yearForm] = Form.useForm<AcademicYearValues>();
-  const [classificationForm] = Form.useForm<ClassificationValues>();
-  const [sourceForm] = Form.useForm<SourceValues>();
   const [ruleForm] = Form.useForm<RuleValues>();
   const [selectedRuleYear, setSelectedRuleYear] = useState<string | undefined>();
   const [editingRule, setEditingRule] = useState<ConversionRule | null>(null);
   const [rankingFileList, setRankingFileList] = useState<UploadFile[]>([]);
   const [rankingUploading, setRankingUploading] = useState(false);
+  const routeTab = pathname.endsWith('/publication-sources')
+    ? 'catalog'
+    : pathname.endsWith('/conversion-rules')
+      ? 'rules'
+      : defaultTab;
 
   const years = useAcademicYears<{
     request: { activeOnly?: boolean };
@@ -143,7 +230,9 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
       refresh();
     } catch (error) {
       const detail = axios.isAxiosError(error)
-        ? error.response?.data?.message || error.response?.data?.detail
+        ? error.response?.data?.message ||
+          error.response?.data?.meta?.message ||
+          error.response?.data?.detail
         : undefined;
       toast.error(detail || 'Không thể cập nhật file xếp hạng CSV');
     } finally {
@@ -157,26 +246,6 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
       message: 'Đã tạo năm học',
       action: () => {
         yearForm.resetFields();
-        refresh();
-      },
-    },
-  });
-  const createClassification = useCreatePublicationClassification({
-    showLoading: false,
-    success: {
-      message: 'Đã tạo phân loại',
-      action: () => {
-        classificationForm.resetFields();
-        refresh();
-      },
-    },
-  });
-  const createSource = useCreatePublicationSource({
-    showLoading: false,
-    success: {
-      message: 'Đã tạo nguồn công bố',
-      action: () => {
-        sourceForm.resetFields();
         refresh();
       },
     },
@@ -204,11 +273,13 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
   });
 
   const handleRuleSubmit = (values: RuleValues) => {
+    const { conditionEntries, ...ruleValues } = values;
+    const data = { ...ruleValues, conditions: serializeConditionEntries(conditionEntries) };
     if (editingRule) {
-      updateRule.fetchData({ data: values });
+      updateRule.fetchData({ data });
       return;
     }
-    createRule.fetchData({ data: values });
+    createRule.fetchData({ data });
   };
 
   const startEditingRule = (rule: ConversionRule) => {
@@ -222,7 +293,7 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
       minHours: rule.minHours ?? undefined,
       maxHours: rule.maxHours ?? undefined,
       priority: rule.priority ?? 0,
-      conditions: rule.conditions ?? undefined,
+      conditionEntries: parseConditionEntries(rule.conditions),
       academicYearId: rule.academicYearId ?? undefined,
       classificationId: rule.classificationId ?? undefined,
       effectiveFrom: rule.effectiveFrom ? rule.effectiveFrom.slice(0, 10) : undefined,
@@ -240,18 +311,23 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
   }, [selectedRuleYear]);
 
   return (
-    <Page
-      title="Cấu hình hệ thống"
-      actions={<Button icon={<ReloadOutlined />} onClick={refresh} />}
-    >
+    <Page title="Cấu hình hệ thống">
       <Tabs
-        activeKey={defaultTab}
+        activeKey={routeTab}
+        onChange={(key) => {
+          const paths = {
+            years: '/admin/academic-years',
+            catalog: '/admin/publication-sources',
+            rules: '/admin/conversion-rules',
+          } as const;
+          navigate(paths[key as keyof typeof paths]);
+        }}
         items={[
           {
             key: 'years',
             label: 'Năm học',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space className="settings-section" direction="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="Thêm năm học">
                   <Form
                     form={yearForm}
@@ -283,7 +359,21 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                     {
                       title: 'Trạng thái',
                       dataIndex: 'isActive',
-                      render: (value: boolean) => <Tag color={value ? 'green' : 'default'}>{value ? 'Đang dùng' : 'Tắt'}</Tag>,
+                      render: (_value: boolean, year: AcademicYear) => (
+                        <Space size="small">
+                          <Tag color={year.isActive ? 'green' : 'default'}>
+                            {year.isActive ? 'Đang dùng' : 'Tắt'}
+                          </Tag>
+                          <AcademicYearStatusSelect year={year} onUpdated={refresh} />
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: 'Thao tác',
+                      key: 'actions',
+                      render: (_: unknown, year: AcademicYear) => (
+                        <DeleteAcademicYearButton year={year} onDeleted={refresh} />
+                      ),
                     },
                   ]}
                 />
@@ -294,12 +384,8 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
             key: 'catalog',
             label: 'Nguồn công bố',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space className="settings-section" direction="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="Cập nhật xếp hạng tạp chí bằng CSV">
-                  <Typography.Paragraph type="secondary">
-                    Tải file CSV SCImago mới nhất lên khi dữ liệu xếp hạng thay đổi. Hệ thống sẽ lưu snapshot theo năm
-                    và dùng ISSN để xác định Q1, Q2, Q3 hoặc Q4 khi xử lý bài báo.
-                  </Typography.Paragraph>
                   <Upload
                     accept=".csv,text/csv"
                     maxCount={1}
@@ -319,77 +405,6 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                     </Button>
                   </Upload>
                 </Card>
-                <Card title="Thêm phân loại">
-                  <Form
-                    form={classificationForm}
-                    layout="inline"
-                    onFinish={(values) => createClassification.fetchData({ data: values })}
-                  >
-                    <Form.Item name="name" label="Tên" rules={[{ required: true }]}>
-                      <Input placeholder="ISI/SCIE" />
-                    </Form.Item>
-                    <Form.Item name="description" label="Mô tả">
-                      <Input placeholder="Mô tả ngắn" />
-                    </Form.Item>
-                    <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={createClassification.loading}>
-                      Thêm
-                    </Button>
-                  </Form>
-                </Card>
-                <Card title="Thêm nguồn công bố">
-                  <Form
-                    form={sourceForm}
-                    layout="inline"
-                    onFinish={(values) => createSource.fetchData({ data: values })}
-                  >
-                    <Form.Item name="name" label="Tên nguồn" rules={[{ required: true }]}>
-                      <Input placeholder="Tên tạp chí hoặc hội nghị" />
-                    </Form.Item>
-                    <Form.Item name="classificationId" label="Phân loại" rules={[{ required: true }]}>
-                      <Select
-                        style={{ width: 220 }}
-                        options={(classifications.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
-                      />
-                    </Form.Item>
-                    <Form.Item name="quartile" label="Quartile">
-                      <Select
-                        allowClear
-                        style={{ width: 120 }}
-                        placeholder="Chọn Q"
-                        options={['Q1', 'Q2', 'Q3', 'Q4'].map((value) => ({ value, label: value }))}
-                      />
-                    </Form.Item>
-                    <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={createSource.loading}>
-                      Thêm
-                    </Button>
-                  </Form>
-                </Card>
-                <Table<PublicationClassification>
-                  rowKey="id"
-                  loading={classifications.loading}
-                  dataSource={classifications.data ?? []}
-                  columns={[
-                    { title: 'Phân loại', dataIndex: 'name' },
-                    { title: 'Mô tả', dataIndex: 'description' },
-                    {
-                      title: 'Số nguồn',
-                      render: (_: unknown, record: { sources?: unknown[] }) => record.sources?.length ?? 0,
-                    },
-                  ]}
-                  expandable={{
-                    expandedRowRender: (record: PublicationClassification) => (
-                      <Space direction="vertical">
-                        {(record.sources ?? []).map((source) => (
-                          <Space key={source.id}>
-                            <Typography.Text>{source.name}</Typography.Text>
-                            <SourceQuartileEditor source={source} onUpdated={refresh} />
-                          </Space>
-                        ))}
-                        {!record.sources?.length ? <Typography.Text type="secondary">Chưa có nguồn</Typography.Text> : null}
-                      </Space>
-                    ),
-                  }}
-                />
               </Space>
             ),
           },
@@ -397,7 +412,7 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
             key: 'rules',
             label: 'Luật quy đổi',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space className="settings-section" direction="vertical" size="large" style={{ width: '100%' }}>
                 <Card title={editingRule ? 'Sửa luật quy đổi' : 'Thêm luật quy đổi'}>
                   <Form
                     form={ruleForm}
@@ -450,8 +465,41 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                         <Input type="date" />
                       </Form.Item>
                     </Space>
-                    <Form.Item name="conditions" label="Điều kiện JSON">
-                      <Input.TextArea rows={2} placeholder='{"maxTotalHours":150,"capGroup":"RESEARCH_COUNCIL"}' />
+                    <Form.Item label="Điều kiện áp dụng">
+                      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+                        Chọn từng điều kiện từ danh sách. Hệ thống sẽ tự tạo dữ liệu điều kiện, không cần nhập JSON thủ công.
+                      </Typography.Paragraph>
+                      <Form.List name="conditionEntries">
+                        {(fields, { add, remove }) => (
+                          <Space direction="vertical" style={{ width: '100%' }}>
+                            {fields.map((field) => (
+                              <Space key={field.key} align="start" wrap>
+                                <Form.Item {...field} name={[field.name, 'key']} rules={[{ required: true, message: 'Chọn điều kiện' }]}>
+                                  <Select placeholder="Chọn điều kiện" options={conditionOptions} style={{ width: 230 }} />
+                                </Form.Item>
+                                <Form.Item {...field} name={[field.name, 'valueType']} initialValue="text">
+                                  <Select
+                                    aria-label="Kiểu giá trị"
+                                    options={[
+                                      { value: 'text', label: 'Văn bản' },
+                                      { value: 'number', label: 'Số' },
+                                      { value: 'boolean', label: 'Đúng/Sai' },
+                                    ]}
+                                    style={{ width: 120 }}
+                                  />
+                                </Form.Item>
+                                <Form.Item {...field} name={[field.name, 'value']} rules={[{ required: true, message: 'Nhập giá trị' }]}>
+                                  <Input placeholder="Giá trị" style={{ width: 220 }} />
+                                </Form.Item>
+                                <Button type="text" danger icon={<MinusCircleOutlined />} aria-label="Xóa điều kiện" onClick={() => remove(field.name)} />
+                              </Space>
+                            ))}
+                            <Button type="dashed" onClick={() => add({ key: 'referenceItem', valueType: 'text' })} icon={<PlusOutlined />}>
+                              Thêm điều kiện
+                            </Button>
+                          </Space>
+                        )}
+                      </Form.List>
                     </Form.Item>
                     <Space>
                       <Button
@@ -496,9 +544,12 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                       title: 'Thao tác',
                       key: 'actions',
                       render: (_: unknown, record) => (
-                        <Button icon={<EditOutlined />} onClick={() => startEditingRule(record)}>
-                          Sửa
-                        </Button>
+                        <Space>
+                          <Button icon={<EditOutlined />} onClick={() => startEditingRule(record)}>
+                            Sửa
+                          </Button>
+                          <DeleteConversionRuleButton rule={record} onDeleted={refresh} />
+                        </Space>
                       ),
                     },
                   ]}

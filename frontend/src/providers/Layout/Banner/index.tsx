@@ -12,6 +12,7 @@ export const Banner = () => {
 
   return (
     <Flex
+      className="app-brand-content"
       align="center"
       justify="center"
       style={{
@@ -51,9 +52,10 @@ export const Banner = () => {
             level={5}
             style={{
               margin: 0,
+              color: '#ffffff',
             }}
           >
-            {isAdmin ? 'Cổng quản trị' : 'Giờ chuẩn'}
+            {isAdmin ? 'Cổng quản trị' : 'Workload Hub'}
           </Title>
         </div>
       </div>

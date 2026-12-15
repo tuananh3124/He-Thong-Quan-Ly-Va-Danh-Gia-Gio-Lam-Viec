@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+
+const ACADEMIC_DEGREES = ['ThS', 'TS', 'PGS', 'GS'] as const;
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -16,8 +18,9 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsString()
+  @IsIn(ACADEMIC_DEGREES)
   @MaxLength(120)
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: ACADEMIC_DEGREES })
   degree?: string;
 
   @IsOptional()

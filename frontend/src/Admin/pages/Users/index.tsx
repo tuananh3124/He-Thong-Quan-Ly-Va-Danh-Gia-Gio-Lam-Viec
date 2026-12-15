@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Button, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
-import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ROLE, STAFF_CATEGORY } from '@projectname/shared';
 import type { ROLE_TYPE, STAFF_CATEGORY_TYPE } from '@projectname/shared';
 import { Page } from '@/components/ui';
+import { academicDegreeOptions } from '@/constants';
 import {
   useCreateUser,
+  useDeleteUser,
   useManagedTenants,
   useManagedUsers,
   useUpdateUser,
@@ -36,6 +38,31 @@ const categoryOptions = Object.values(STAFF_CATEGORY).map((value) => ({
   value,
   label: categoryLabel[value],
 }));
+
+const DeleteUserButton = ({ user, onDeleted }: { user: ManagedUser; onDeleted: () => void }) => {
+  const deleteUser = useDeleteUser(user.id, {
+    showLoading: false,
+    success: {
+      message: 'Đã xóa tài khoản',
+      action: onDeleted,
+    },
+  });
+
+  return (
+    <Popconfirm
+      title="Xóa tài khoản này?"
+      description="Các bản kê khai của tài khoản cũng sẽ bị xóa."
+      okText="Xóa"
+      cancelText="Hủy"
+      okButtonProps={{ danger: true, loading: deleteUser.loading }}
+      onConfirm={() => deleteUser.fetchData()}
+    >
+      <Button danger size="small" icon={<DeleteOutlined />} loading={deleteUser.loading}>
+        Xóa
+      </Button>
+    </Popconfirm>
+  );
+};
 
 export const Users = () => {
   const [open, setOpen] = useState(false);
@@ -119,15 +146,17 @@ export const Users = () => {
     <Page
       title="Quản lý người dùng"
       actions={
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={refresh} />
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={refresh}>
+            Làm mới
+          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             Tạo tài khoản
           </Button>
         </Space>
       }
     >
-      <Space wrap>
+      <Space wrap className="data-toolbar">
         <Input.Search
           allowClear
           placeholder="Tìm theo tên hoặc email"
@@ -145,12 +174,13 @@ export const Users = () => {
         />
       </Space>
 
-      <Table<ManagedUser>
-        rowKey="id"
-        loading={users.loading}
-        dataSource={filteredUsers}
-        pagination={{ pageSize: 10, showSizeChanger: true }}
-        columns={[
+      <div className="data-table-shell">
+        <Table<ManagedUser>
+          rowKey="id"
+          loading={users.loading}
+          dataSource={filteredUsers}
+          pagination={{ pageSize: 10, showSizeChanger: true }}
+          columns={[
           { title: 'Họ tên', dataIndex: 'name', key: 'name' },
           { title: 'Email', dataIndex: 'email', key: 'email' },
           {
@@ -191,17 +221,22 @@ export const Users = () => {
             title: 'Thao tác',
             key: 'actions',
             render: (_: unknown, user: ManagedUser) => (
-              <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(user)}>
-                Sửa
-              </Button>
+              <Space>
+                <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(user)}>
+                  Sửa
+                </Button>
+                <DeleteUserButton user={user} onDeleted={() => users.fetchData()} />
+              </Space>
             ),
           },
-        ]}
-      />
+          ]}
+        />
+      </div>
 
       <Modal
         title={editingUser ? 'Chỉnh sửa tài khoản' : 'Tạo tài khoản'}
         open={open}
+        width={640}
         okText={editingUser ? 'Lưu thay đổi' : 'Tạo tài khoản'}
         cancelText="Hủy"
         confirmLoading={saving}
@@ -273,7 +308,7 @@ export const Users = () => {
             <Input placeholder="Ví dụ: Giảng viên, PGS" />
           </Form.Item>
           <Form.Item name="degree" label="Trình độ">
-            <Input placeholder="Ví dụ: ThS, TS" />
+            <Select placeholder="Chọn trình độ" options={academicDegreeOptions} />
           </Form.Item>
           <Form.Item name="managementRole" label="Chức vụ quản lý">
             <Input placeholder="Không bắt buộc" />

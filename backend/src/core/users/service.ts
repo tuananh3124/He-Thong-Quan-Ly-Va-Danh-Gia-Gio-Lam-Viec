@@ -175,4 +175,61 @@ export class UsersService {
       throw error;
     }
   }
+
+  async remove(idValue: string, requesterId: string) {
+    const id = this.parseId(idValue, 'id');
+
+    if (id.toString() === requesterId) {
+      throw new ForbiddenException('You cannot delete your own account');
+    }
+
+    const existing = await this.prisma.users.findUnique({
+      where: { id },
+      select: { id: true, role: true },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+
+    if (existing.role === ROLE.Admin) {
+      const administratorCount = await this.prisma.users.count({ where: { role: ROLE.Admin } });
+      if (administratorCount <= 1) {
+        throw new BadRequestException('The last administrator cannot be deleted');
+      }
+    }
+
+    await this.prisma.$transaction(async (transaction) => {
+      const ownedDeclarations = await transaction.declarations.findMany({
+        where: { userId: id },
+        select: { id: true },
+      });
+      const declarationIds = ownedDeclarations.map((declaration) => declaration.id);
+
+      // Keep review history and authors of other declarations valid.
+      await transaction.declarations.updateMany({
+        where: { reviewedById: id },
+        data: { reviewedById: null },
+      });
+      await transaction.declaration_authors.updateMany({
+        where: { userId: id },
+        data: { userId: null },
+      });
+
+      // Remove the account's own declarations and their dependent authors.
+      if (declarationIds.length) {
+        await transaction.notifications.updateMany({
+          where: { declarationId: { in: declarationIds } },
+          data: { declarationId: null },
+        });
+        await transaction.declaration_authors.deleteMany({
+          where: { declarationId: { in: declarationIds } },
+        });
+        await transaction.declarations.deleteMany({ where: { userId: id } });
+      }
+
+      await transaction.notifications.deleteMany({ where: { userId: id } });
+      await transaction.password_reset_tokens.deleteMany({ where: { userId: id } });
+      await transaction.users.delete({ where: { id } });
+    });
+
+    return { id: id.toString(), deleted: true };
+  }
 }

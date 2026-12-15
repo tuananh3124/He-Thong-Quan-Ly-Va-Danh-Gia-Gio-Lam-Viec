@@ -9,12 +9,10 @@ import {
   Flex,
   List,
   Popover,
-  Tag,
   Typography,
   notification as antdNotification,
 } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ROLE, STAFF_CATEGORY } from '@projectname/shared';
 
 type AppNotification = {
   id: string;
@@ -29,17 +27,19 @@ const pageMeta: Record<string, { title: string }> = {
   '/dashboard': { title: 'Tổng quan' },
   '/declarations': { title: 'Kê khai hoạt động' },
   '/manager/declarations': { title: 'Kê khai & kiểm tra' },
+  '/manager/dashboard': { title: 'Tổng quan quản lý' },
+  '/manager/teaching-assignments': { title: 'Phân công giảng dạy' },
   '/settings/general': { title: 'Hồ sơ cá nhân' },
-  '/help': { title: 'Hướng dẫn sử dụng' },
+  '/settings/password': { title: 'Đổi mật khẩu' },
   '/admin/dashboard': { title: 'Tổng quan quản trị' },
-  '/admin/users': { title: 'Người dùng & phân quyền' },
-  '/admin/academic-years': { title: 'Quản lý năm học' },
-  '/admin/publication-sources': { title: 'Quản lý nguồn công bố' },
-  '/admin/conversion-rules': { title: 'Quản lý luật quy đổi giờ' },
+  '/admin/users': { title: 'Quản lý người dùng' },
+  '/admin/academic-years': { title: 'Cấu hình hệ thống' },
+  '/admin/publication-sources': { title: 'Cấu hình hệ thống' },
+  '/admin/conversion-rules': { title: 'Cấu hình hệ thống' },
 };
 
 export const Header = () => {
-  const { collapsed, actions, user, apiBaseUrl } = useGlobal();
+  const { collapsed, actions, apiBaseUrl } = useGlobal();
   const { token } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -175,6 +175,7 @@ export const Header = () => {
     <Flex
       justify="space-between"
       align="center"
+      className="app-header-inner"
       style={{
         width: '100%',
       }}
@@ -186,7 +187,7 @@ export const Header = () => {
           onClick={() => actions.set({ collapsed: !collapsed })}
           size="large"
         />
-        <Typography.Text strong>{meta.title}</Typography.Text>
+        <Typography.Text strong className="app-header-title">{meta.title}</Typography.Text>
       </Flex>
       <Flex align="center" gap="small">
         <Popover title="Thông báo" content={notificationContent} trigger="click" placement="bottomRight">
@@ -194,22 +195,6 @@ export const Header = () => {
             <Button type="text" icon={<BellOutlined />} size="large" aria-label="Thông báo" />
           </Badge>
         </Popover>
-        <Tag color="blue">
-          {user?.role === ROLE.Admin
-            ? 'Quản trị viên'
-            : user?.role === ROLE.Manager
-              ? 'Quản lý'
-              : user?.staffCategory === STAFF_CATEGORY.LecturerResearcher
-                ? 'Giảng viên & nghiên cứu viên'
-                : user?.staffCategory === STAFF_CATEGORY.Researcher
-                  ? 'Nghiên cứu viên'
-                  : user?.staffCategory === STAFF_CATEGORY.Lecturer
-                    ? 'Giảng viên'
-                  : 'Cán bộ'}
-        </Tag>
-        <Typography.Text type="secondary" ellipsis style={{ maxWidth: 180 }}>
-          {user?.name}
-        </Typography.Text>
       </Flex>
     </Flex>
     </>

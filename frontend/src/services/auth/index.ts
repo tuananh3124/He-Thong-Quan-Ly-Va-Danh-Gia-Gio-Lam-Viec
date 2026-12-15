@@ -94,3 +94,15 @@ export const useUpdateProfile = <
     method: 'patch',
     ...params,
   });
+
+export const useChangePassword = <
+  T extends IHttpGenerics = {
+    request: { currentPassword: string; newPassword: string };
+    response: { message: string };
+  },
+>(params?: IHttpType<T>) =>
+  useHttp<T>({
+    url: '/auth/password',
+    method: 'patch',
+    ...params,
+  });

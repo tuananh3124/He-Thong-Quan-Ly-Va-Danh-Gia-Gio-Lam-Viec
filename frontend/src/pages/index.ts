@@ -4,6 +4,7 @@ export * from './ForgotPassword';
 export * from './ResetPassword';
 export * from './Products';
 export * from './Settings';
+export * from './ChangePassword';
 export * from './HelpCenter';
 export * from './Declarations';
 export * from './ManagerDashboard';

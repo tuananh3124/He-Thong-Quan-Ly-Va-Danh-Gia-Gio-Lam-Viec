@@ -23,43 +23,48 @@ export const Page = ({
   },
 }: IPropsType) => {
   const navigate = useNavigate();
+  const showHeader = Boolean(backTo || title || actions);
   return (
-    <>
-      <Flex
-        style={{
-          marginBottom: 16,
-        }}
-        justify="space-between"
-        align="center"
-      >
-        <Flex gap="8px" align="center">
-          {backTo && (
-            <Button
-              type="text"
-              onClick={() => {
-                navigate(backTo);
-              }}
-              style={{
-                marginTop: 4,
-              }}
-              icon={<LeftOutlined />}
-            />
-          )}
-          {title && (
-            <Title
-              level={3}
-              style={{
-                margin: 0,
-                minWidth: 80,
-              }}
-            >
-              {title}
-            </Title>
-          )}
+    <div className="page-shell">
+      {showHeader && (
+        <Flex
+          className="page-header"
+          style={{
+            marginBottom: 20,
+          }}
+          justify="space-between"
+          align="center"
+        >
+          <Flex className="page-heading" gap="8px" align="center">
+            {backTo && (
+              <Button
+                type="text"
+                onClick={() => {
+                  navigate(backTo);
+                }}
+                style={{
+                  marginTop: 4,
+                }}
+                icon={<LeftOutlined />}
+              />
+            )}
+            {title && (
+              <Title
+                level={3}
+                className="page-title"
+                style={{
+                  margin: 0,
+                  minWidth: 80,
+                }}
+              >
+                {title}
+              </Title>
+            )}
+          </Flex>
+          <Flex className="page-actions" gap="12px">{actions}</Flex>
         </Flex>
-        <Flex gap="16px">{actions}</Flex>
-      </Flex>
-      {contentProps ? <Flex {...contentProps}>{children}</Flex> : <>{children}</>}
-    </>
+      )}
+      {contentProps ? <Flex className="page-content" {...contentProps}>{children}</Flex> : <div className="page-content">{children}</div>}
+    </div>
   );
 };

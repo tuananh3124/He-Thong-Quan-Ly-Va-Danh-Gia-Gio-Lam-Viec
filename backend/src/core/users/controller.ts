@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { ROLE } from '@projectname/shared';
 import { Payload, Roles } from '@/common';
@@ -37,5 +37,13 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
   ) {
     return this.usersService.update(id, requesterId, requesterRole, dto);
+  }
+
+  @Delete(':id')
+  async remove(
+    @Param('id') id: string,
+    @Payload('userId') requesterId: IPayloadType['userId'],
+  ) {
+    return this.usersService.remove(id, requesterId);
   }
 }
