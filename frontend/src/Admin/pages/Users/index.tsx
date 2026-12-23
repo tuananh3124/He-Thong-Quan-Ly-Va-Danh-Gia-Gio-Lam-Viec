@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { ROLE, STAFF_CATEGORY } from '@projectname/shared';
 import type { ROLE_TYPE, STAFF_CATEGORY_TYPE } from '@projectname/shared';
 import { Page } from '@/components/ui';
@@ -144,12 +144,8 @@ export const Users = () => {
 
   return (
     <Page
-      title="Quản lý người dùng"
       actions={
         <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={refresh}>
-            Làm mới
-          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             Tạo tài khoản
           </Button>
