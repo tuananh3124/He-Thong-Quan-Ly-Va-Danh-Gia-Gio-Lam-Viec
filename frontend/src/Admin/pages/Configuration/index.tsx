@@ -311,7 +311,7 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
   }, [selectedRuleYear]);
 
   return (
-    <Page title="Cấu hình hệ thống">
+    <Page>
       <Tabs
         activeKey={routeTab}
         onChange={(key) => {
@@ -466,9 +466,6 @@ export const Configuration = ({ defaultTab = 'years' }: { defaultTab?: 'years' |
                       </Form.Item>
                     </Space>
                     <Form.Item label="Điều kiện áp dụng">
-                      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-                        Chọn từng điều kiện từ danh sách. Hệ thống sẽ tự tạo dữ liệu điều kiện, không cần nhập JSON thủ công.
-                      </Typography.Paragraph>
                       <Form.List name="conditionEntries">
                         {(fields, { add, remove }) => (
                           <Space direction="vertical" style={{ width: '100%' }}>

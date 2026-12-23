@@ -23,7 +23,6 @@ import {
   DownloadOutlined,
   EditOutlined,
   PlusOutlined,
-  ReloadOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { ACTIVITY_TYPE, ROLE, STAFF_CATEGORY } from '@projectname/shared';
@@ -651,9 +650,6 @@ export const Declarations = () => {
       title={isManager ? 'Duyệt kê khai' : 'Kê khai hoạt động'}
       actions={
         <Space wrap>
-          <Button title="Làm mới trạng thái" icon={<ReloadOutlined />} onClick={loadData}>
-            Làm mới
-          </Button>
           <Button icon={<DownloadOutlined />} onClick={exportDeclarations}>
             Xuất báo cáo
           </Button>

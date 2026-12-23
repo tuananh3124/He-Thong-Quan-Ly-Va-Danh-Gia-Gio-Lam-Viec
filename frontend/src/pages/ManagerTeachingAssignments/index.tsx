@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, Tag, Typography, Upload, type UploadFile } from 'antd';
-import { ReloadOutlined, UploadOutlined } from '@ant-design/icons';
+import { UploadOutlined } from '@ant-design/icons';
 import { Page } from '@/components/ui';
 import { formatHours } from '@/utils';
 import { useAcademicYears } from '@/services';
@@ -109,7 +109,6 @@ export const ManagerTeachingAssignments = () => {
   return (
     <Page
       title="Phân công giảng dạy"
-      actions={<Button icon={<ReloadOutlined />} onClick={() => academicYears.fetchData()}>Làm mới</Button>}
     >
       <Card>
         <Typography.Paragraph>
